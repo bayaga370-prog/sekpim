@@ -65,7 +65,6 @@ export default async function LoginPage({
       <section className="auth-panel">
         <div className="auth-card">
           <h2 className="auth-card-title">Masuk ke ruang kerja</h2>
-          <p className="hint">Hanya pengguna terdaftar yang bisa membuka surat dan arsip.</p>
 
           {params.galat ? <div className="notice" data-tone="seal">{decodeURIComponent(params.galat)}</div> : null}
 
@@ -104,10 +103,6 @@ export default async function LoginPage({
               Masuk
             </button>
           </form>
-
-          <p className="hint auth-note">
-            Delapan percobaan gagal dalam 15 menit akan menahan alamat IP ini sementara.
-          </p>
         </div>
       </section>
     </main>
