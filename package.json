@@ -1,0 +1,37 @@
+{
+  "name": "sekpim",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "next dev -p 3000",
+    "build": "next build",
+    "start": "next start -p 3000",
+    "db:dev": "node scripts/dev-db.mjs",
+    "db:push": "prisma db push",
+    "db:seed": "node prisma/seed.mjs",
+    "db:studio": "prisma studio"
+  },
+  "dependencies": {
+    "@napi-rs/canvas": "^0.1.100",
+    "@prisma/client": "^6.16.2",
+    "@tesseract.js-data/ind": "^1.0.0",
+    "docx": "^9.5.1",
+    "lucide-react": "^0.474.0",
+    "next": "^15.5.29",
+    "pdfjs-dist": "^5.4.54",
+    "pdfkit": "^0.17.2",
+    "react": "19.1.0",
+    "react-dom": "19.1.0",
+    "tesseract.js": "^7.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/pdfkit": "^0.17.2",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "embedded-postgres": "^19.0.0-beta.20",
+    "prisma": "^6.16.2",
+    "typescript": "^5.7.2"
+  }
+}

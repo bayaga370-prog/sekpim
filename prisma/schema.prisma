@@ -1,0 +1,159 @@
+// Skema Surat Generator & Arsip Dinamis. Basis data: PostgreSQL.
+// Jalankan `npm run db:dev` (Postgres lokal) lalu `npm run db:push` dan `npm run db:seed`.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Pengguna {
+  id           Int            @id @default(autoincrement())
+  username     String         @unique
+  nama         String
+  passwordHash String
+  createdAt    DateTime       @default(now())
+  sesi         Sesi[]
+  percobaan    LoginAttempt[]
+}
+
+model Sesi {
+  id         Int      @id @default(autoincrement())
+  tokenHash  String   @unique
+  penggunaId Int
+  ip         String?
+  userAgent  String?
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+
+  pengguna Pengguna @relation(fields: [penggunaId], references: [id], onDelete: Cascade)
+
+  @@index([penggunaId])
+  @@index([expiresAt])
+}
+
+model LoginAttempt {
+  id         Int      @id @default(autoincrement())
+  ip         String
+  username   String?
+  berhasil   Boolean  @default(false)
+  penggunaId Int?
+  createdAt  DateTime @default(now())
+
+  pengguna Pengguna? @relation(fields: [penggunaId], references: [id])
+
+  @@index([ip, createdAt])
+}
+
+model Pengaturan {
+  id          Int      @id @default(1)
+  namaSitus   String   @default("Sekpim")
+  deskripsi   String   @default("Generator surat dan arsip dinamis sekretariat pimpinan.")
+  kataKunci   String?
+  alamat      String?
+  telepon     String?
+  email       String?
+  logoPath    String?
+  faviconPath String?
+  updatedAt   DateTime @updatedAt
+}
+
+model MasterJenisSurat {
+  id             Int      @id @default(autoincrement())
+  namaJenis      String   @unique
+  kodeSurat      String
+  arah           String   @default("SURAT_KELUAR")
+  defaultKopId   Int?
+  defaultTtdId   Int?
+  latestBaseText String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  kop       MasterKop?        @relation(fields: [defaultKopId], references: [id])
+  ttd       MasterTtd?        @relation(fields: [defaultTtdId], references: [id])
+  keluar    ArsipSuratKeluar[]
+  masuk     ArsipSuratMasuk[]
+  sequences NomorSequence[]
+}
+
+model MasterKop {
+  id          Int      @id @default(autoincrement())
+  namaUnit    String   @unique
+  instansi    String
+  subInstansi String?
+  alamat      String?
+  kontak      String?
+  gambarPath  String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  jenis MasterJenisSurat[]
+}
+
+model MasterTtd {
+  id           Int      @id @default(autoincrement())
+  namaPejabat  String
+  jabatan      String
+  nomorInduk   String?
+  ttdPath      String?
+  stempelPath  String?
+  createdAt    DateTime @default(now())
+
+  jenis  MasterJenisSurat[]
+  keluar ArsipSuratKeluar[]
+}
+
+model NomorSequence {
+  id           Int @id @default(autoincrement())
+  jenisSuratId Int
+  tahun        Int
+  bulan        Int
+  lastNumber   Int @default(0)
+
+  jenis MasterJenisSurat @relation(fields: [jenisSuratId], references: [id])
+
+  @@unique([jenisSuratId, tahun, bulan])
+}
+
+model ArsipSuratKeluar {
+  id           Int      @id @default(autoincrement())
+  jenisSuratId Int
+  nomorLengkap String   @unique
+  tanggal      DateTime
+  tujuan       String
+  perihal      String
+  isiHtml      String
+  isiPlain     String
+  variabelJson String?
+  formatJson   String?
+  kopId        Int?
+  ttdId        Int?
+  pdfPath      String?
+  status       String   @default("TERBIT")
+  createdAt    DateTime @default(now())
+
+  jenis MasterJenisSurat @relation(fields: [jenisSuratId], references: [id])
+  ttd   MasterTtd?       @relation(fields: [ttdId], references: [id])
+  masuk ArsipSuratMasuk[]
+}
+
+model ArsipSuratMasuk {
+  id                   Int      @id @default(autoincrement())
+  jenisSuratId         Int?
+  nomorAsal            String
+  tanggalAsal          DateTime
+  pengirim             String
+  perihal              String
+  ringkasanAi          String?
+  pdfPath              String?
+  status               String   @default("BELUM_DIBALAS")
+  confidence           Float?
+  balasanSuratKeluarId Int?
+  createdAt            DateTime @default(now())
+
+  jenis   MasterJenisSurat? @relation(fields: [jenisSuratId], references: [id])
+  balasan ArsipSuratKeluar? @relation(fields: [balasanSuratKeluarId], references: [id])
+}
