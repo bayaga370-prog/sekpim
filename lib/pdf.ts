@@ -148,7 +148,8 @@ export async function buatPdf(data: DataSurat): Promise<Buffer> {
   const mmKePt = 2.834645669;
   const lineGap = Math.max(0, (format.lineSpacing - 1) * format.fontSize * 1.2);
   doc.font(fontPdf(format)).fontSize(format.fontSize).fillColor("#1c1a16");
-  for (const paragraf of paragrafSiap(data.paragraf, format)) {
+  const paragrafDipisah = data.paragraf.flatMap((isi) => isi.split("\n").map((baris) => baris.trim()).filter(Boolean));
+  for (const paragraf of paragrafSiap(paragrafDipisah, format)) {
     doc.text(paragraf, kiri, doc.y, {
       width: lebarIsi,
       align: "justify",
@@ -172,16 +173,32 @@ export async function buatPdf(data: DataSurat): Promise<Buffer> {
     const ttd = await gambarDari(data.pejabat.ttdPath);
 
     doc.font("Helvetica").fontSize(11).fillColor("#1c1a16");
-    doc.text("Hormat kami,", xTtd, yTtd, { width: lebarTtd });
-    let yJabatan = doc.y + 2;
-    doc.text(data.pejabat.jabatan, xTtd, yJabatan, { width: lebarTtd });
-    yJabatan = doc.y + 8;
+    // Baris nama (cetak tebal & garis bawah) rata tengah di bawah
+    const lebarNama = doc.widthOfString(data.pejabat.nama, { width: lebarTtd });
+    doc.text(data.pejabat.nama, xTtd + (lebarTtd - lebarNama) / 2, yTtd, {
+      width: lebarTtd,
+      align: "center",
+      underline: true,
+    });
+    yTtd = doc.y + 18;
+
+    // Baris NBM nomor induk rata tengah di bawah nama
+    const teksNBM = "NBM. : " + data.pejabat.nomorInduk;
+    const lebarNBM = doc.widthOfString(teksNBM, { width: lebarTtd });
+    doc.text(teksNBM, xTtd + (lebarTtd - lebarNBM) / 2, yTtd, {
+      width: lebarTtd,
+      align: "center",
+    });
+    yTtd = doc.y + 24;
+
+    // Spasi kosong 3-4 baris untuk area TTD & Stempel
+    yTtd = doc.y + 40;
 
     if (stempel) {
       try {
         doc.save();
         doc.opacity(0.9);
-        doc.image(stempel, xTtd - 46 + format.stempelX * mmKePt, yJabatan + 6 + format.stempelY * mmKePt, { fit: [96, 96] });
+        doc.image(stempel, xTtd - 46 + format.stempelX * mmKePt, yTtd + 6 + format.stempelY * mmKePt, { fit: [96, 96] });
         doc.restore();
       } catch {
         /* stempel tidak terbaca */
@@ -189,20 +206,18 @@ export async function buatPdf(data: DataSurat): Promise<Buffer> {
     }
     if (ttd) {
       try {
-        doc.image(ttd, xTtd + 24 + format.ttdX * mmKePt, yJabatan + 4 + format.ttdY * mmKePt, { fit: [140, 62] });
+        doc.image(ttd, xTtd + 24 + format.ttdX * mmKePt, yTtd + 4 + format.ttdY * mmKePt, { fit: [140, 62] });
       } catch {
         /* tanda tangan tidak terbaca */
       }
     }
 
-    const yNama = yJabatan + 58;
-    doc.font("Helvetica-Bold").fontSize(10.5).text(data.pejabat.nama, xTtd, yNama, {
-      width: lebarTtd + 6,
+    // Jabatan rata tengah di bawah stempel/ttd
+    const lebarJabatan = doc.widthOfString(data.pejabat.jabatan, { width: lebarTtd });
+    doc.text(data.pejabat.jabatan, xTtd + (lebarTtd - lebarJabatan) / 2, doc.y, {
+      width: lebarTtd,
+      align: "center",
     });
-    doc.moveTo(xTtd, doc.y + 1).lineTo(xTtd + lebarTtd + 6, doc.y + 1).strokeColor("#1c1a16").lineWidth(0.7).stroke();
-    if (data.pejabat.nomorInduk) {
-      doc.font("Helvetica").fontSize(10.5).text(data.pejabat.nomorInduk, xTtd, doc.y + 3, { width: lebarTtd });
-    }
   }
 
   doc.end();

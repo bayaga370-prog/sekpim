@@ -175,13 +175,12 @@ export function PaperPreview({
         </div>
 
         {pejabat ? (
-          <div className="paper-sign">
-            <div>Hormat kami,</div>
+          <div className="paper-sign" style={{ textAlign: "center" }}>
             <div>{pejabat.jabatan}</div>
             <div
               ref={mediaRef}
               className="paper-sign-media"
-              style={{ position: "relative", height: "26mm", marginTop: "4mm", width: "100%" }}
+              style={{ position: "relative", height: "26mm", marginTop: "4mm", width: "100%", marginLeft: "auto", marginRight: "auto" }}
             >
               {pejabat.stempelPath ? (
                 // eslint-disable-next-line @next/next/no-img-element
@@ -223,7 +222,7 @@ export function PaperPreview({
                     width: "50mm",
                     height: "auto",
                     zIndex: 2,
-                    transform: `translate(${f.ttdX}mm, ${f.ttdY}mm)`,
+                    transform: `translate(${f.ttdX}mm, ${f.stempelY}mm)`,
                     cursor: draggable ? "grab" : "default",
                     touchAction: "none",
                     userSelect: "none",
@@ -231,13 +230,14 @@ export function PaperPreview({
                 />
               ) : null}
             </div>
-            <div className="name" style={{ marginTop: "2mm" }}>
-              {pejabat.nama}
+            <div style={{ marginTop: "2mm", textAlign: "center" }}>
+              <u><strong>{pejabat.nama}</strong></u>
             </div>
-            <div className="name-rule" />
-            {pejabat.nomorInduk ? <div>{pejabat.nomorInduk}</div> : null}
+            <div style={{ marginTop: "4px", textAlign: "center" }}>
+              NBM. : {pejabat.nomorInduk ?? ""}
+            </div>
             {draggable ? (
-              <p className="hint" style={{ fontSize: "9pt", marginTop: 6 }}>
+              <p className="hint" style={{ fontSize: "9pt", marginTop: 6, textAlign: "center" }}>
                 Geser stempel atau tanda tangan langsung pada pratinjau. Posisi tersimpan otomatis.
               </p>
             ) : null}

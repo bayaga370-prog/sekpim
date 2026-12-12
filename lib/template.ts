@@ -93,7 +93,7 @@ export function escapeHtml(teks: string): string {
 export function paragrafDari(teks: string): string[] {
   const hasil = teks
     .split(/\n\s*\n/)
-    .map((p) => p.replace(/\n/g, " ").replace(/\s+/g, " ").trim())
+    .map((p) => p.trim())
     .filter(Boolean);
   // Salam penutup dicetak oleh blok tanda tangan, jangan diulang di badan surat.
   while (hasil.length > 0 && /^hormat kami[,.]?$/i.test(hasil[hasil.length - 1])) hasil.pop();

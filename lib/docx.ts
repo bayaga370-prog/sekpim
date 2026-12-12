@@ -105,7 +105,8 @@ export async function buatDocx(data: DataSurat): Promise<Buffer> {
 
   const format = data.format ?? FORMAT_DEFAULT;
   const spasiBaris = Math.round(format.lineSpacing * 240);
-  for (const isi of paragrafSiap(data.paragraf, format)) {
+  const paragrafDipisah = data.paragraf.flatMap((isi) => isi.split("\n").map((baris) => baris.trim()).filter(Boolean));
+  for (const isi of paragrafSiap(paragrafDipisah, format)) {
     anak.push(
       new Paragraph({
         alignment: AlignmentType.JUSTIFIED,
@@ -125,17 +126,19 @@ export async function buatDocx(data: DataSurat): Promise<Buffer> {
   }
 
   if (data.pejabat) {
-    anak.push(new Paragraph({ spacing: { after: 120 }, children: [] }));
+   anak.push(new Paragraph({ spacing: { after: 120 }, children: [] }));
     anak.push(
       new Paragraph({
-        alignment: AlignmentType.RIGHT,
+        alignment: AlignmentType.CENTER,
         spacing: { after: 0 },
-        children: [new TextRun({ text: "Hormat kami,", size: 22 })],
+        children: [new TextRun({ text: data.pejabat.nama, bold: true, size: 22, underline: {} })],
       }),
+    );
+    anak.push(
       new Paragraph({
-        alignment: AlignmentType.RIGHT,
-        spacing: { after: 200 },
-        children: [new TextRun({ text: data.pejabat.jabatan, size: 22 })],
+        alignment: AlignmentType.CENTER,
+        spacing: { after: 40 },
+        children: [new TextRun({ text: "NBM. : " + data.pejabat.nomorInduk, size: 21 })],
       }),
     );
 
@@ -144,31 +147,22 @@ export async function buatDocx(data: DataSurat): Promise<Buffer> {
       const tipe = data.pejabat.ttdPath?.toLowerCase().endsWith(".png") ? "png" : "jpg";
       anak.push(
         new Paragraph({
-          alignment: AlignmentType.RIGHT,
-          spacing: { after: 80 },
+          alignment: AlignmentType.CENTER,
+          spacing: { after: 100 },
           children: [new ImageRun(ukuranGambar(ttd, tipe, 220, 80))],
         }),
       );
     } else {
-      anak.push(new Paragraph({ spacing: { after: 480 }, children: [] }));
+      anak.push(new Paragraph({ spacing: { after: 400 }, children: [] }));
     }
 
     anak.push(
       new Paragraph({
-        alignment: AlignmentType.RIGHT,
-        spacing: { after: 0 },
-        children: [new TextRun({ text: data.pejabat.nama, bold: true, size: 22, underline: {} })],
+        alignment: AlignmentType.CENTER,
+        spacing: { after: 200 },
+        children: [new TextRun({ text: data.pejabat.jabatan, size: 22 })],
       }),
     );
-    if (data.pejabat.nomorInduk) {
-      anak.push(
-        new Paragraph({
-          alignment: AlignmentType.RIGHT,
-          spacing: { before: 40 },
-          children: [new TextRun({ text: data.pejabat.nomorInduk, size: 21 })],
-        }),
-      );
-    }
   }
 
   const ukuran = UKURAN_KERTAS[data.kertas];
