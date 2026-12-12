@@ -22,10 +22,10 @@ function ukuranGambar(data: Buffer, tipe: "png" | "jpg", maxWidth: number, maxHe
   return { data, type: tipe, transformation: { width, height } } as const;
 }
 
-function paragrafTeks(teks: string, opsi: { bold?: boolean; align?: (typeof AlignmentType)[keyof typeof AlignmentType]; size?: number } = {}) {
+function paragrafTeks(teks: string, opsi: { bold?: boolean; align?: (typeof AlignmentType)[keyof typeof AlignmentType]; size?: number; before?: number } = {}) {
   return new Paragraph({
     alignment: opsi.align ?? AlignmentType.LEFT,
-    spacing: { after: 0, line: 264 },
+    spacing: { before: opsi.before ?? 0, after: 0, line: 264 },
     children: [new TextRun({ text: teks, bold: opsi.bold, size: opsi.size ?? 22 })],
   });
 }
@@ -65,7 +65,7 @@ export async function buatDocx(data: DataSurat): Promise<Buffer> {
   );
 
   anak.push(
-    paragrafTeks(`${data.kota}, ${formatTanggal(data.tanggal)}`, { align: AlignmentType.RIGHT }),
+    paragrafTeks(`${data.kota}, ${formatTanggal(data.tanggal)}`, { align: AlignmentType.RIGHT, before: 180 }),
     new Paragraph({ spacing: { after: 160 }, children: [] }),
   );
 
@@ -77,8 +77,11 @@ export async function buatDocx(data: DataSurat): Promise<Buffer> {
     anak.push(
       new Paragraph({
         spacing: { after: 40, line: 264 },
-        tabStops: [{ type: TabStopType.LEFT, position: 1100 }],
-        children: [new TextRun({ text: label, size: 22 }), new TextRun({ text: `\t: ${isi}`, size: 22 })],
+        tabStops: [
+          { type: TabStopType.CENTER, position: 1388 },
+          { type: TabStopType.LEFT, position: 1500 },
+        ],
+        children: [new TextRun({ text: label, size: 22 }), new TextRun({ text: `\t:\t${isi}`, size: 22 })],
       }),
     );
   }
@@ -88,7 +91,6 @@ export async function buatDocx(data: DataSurat): Promise<Buffer> {
   for (const baris of data.tujuan) {
     anak.push(
       new Paragraph({
-        indent: { left: 280 },
         spacing: { after: 0, line: 264 },
         children: [new TextRun({ text: baris, size: 22 })],
       }),
@@ -96,7 +98,6 @@ export async function buatDocx(data: DataSurat): Promise<Buffer> {
   }
   anak.push(
     new Paragraph({
-      indent: { left: 280 },
       spacing: { after: 240, line: 264 },
       children: [new TextRun({ text: "di tempat", size: 22 })],
     }),
