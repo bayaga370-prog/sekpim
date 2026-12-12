@@ -58,7 +58,7 @@ export const ATURAN_JENIS: AturanJenis[] = [
 const ROMAN_BULAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"];
 
 function normal(teks: string): string {
-  return teks.replace(/\r/g, "\n").replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n");
+  return teks.replace(/\r\n/g, '\n').replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n');
 }
 
 function barisBersih(teks: string): string[] {

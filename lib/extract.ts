@@ -50,11 +50,13 @@ export async function ekstrakTeksPdf(data: Uint8Array): Promise<HasilEkstraksi> 
     teks = "";
   }
 
-  const bersih = teks.replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+  const bersih = teks.replace(/\r\n/g, '\n').replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
   const pindai = bersih.replace(/\s/g, "").length < 120;
 
   if (!pindai) {
-    return { teks: bersih, halaman, kemungkinanPindai: false, sumberOcr: false };
+    // Bersihkan hanya ganti spasi gaba di dalam baris, simpan \n di akhir baris
+    const bersihFinal = teks.replace(/\r\n/g, '\n').replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
+    return { teks: bersihFinal, halaman, kemungkinanPindai: false, sumberOcr: false };
   }
 
   try {
