@@ -30,7 +30,17 @@ export function ReEkstrakButton({ disabled, jumlahKeluar, jumlahMasuk }: {
     setHasil(null);
     try {
       const r = await reEkstrakSemuaArsip();
-      setHasil(r as Hasil);
+      // Map the action result to the Hasil type with safe defaults
+      const mapped: Hasil = {
+        berhasil: r?.berhasil ?? 0,
+        keluarBerhasil: r?.keluarBerhasil ?? 0,
+        keluarGagal: r?.keluarGagal ?? 0,
+        masukBerhasil: r?.masukBerhasil ?? 0,
+        masukGagal: r?.masukGagal ?? 0,
+        gagal: r?.gagal ?? 0,
+        total: r?.total ?? 0,
+      };
+      setHasil(mapped);
       router.refresh();
     } catch (e) {
       console.error(e);
