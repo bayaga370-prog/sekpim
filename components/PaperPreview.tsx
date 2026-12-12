@@ -131,21 +131,27 @@ export function PaperPreview({
           {kota}, {formatTanggal(tanggal)}
         </div>
 
-        <div className="paper-meta">
-          <span>Nomor</span>
-          <span>:</span>
-          <span className="mono">{nomor || "____/____/____"}</span>
-          <span>Lampiran</span>
-          <span>:</span>
-          <span>-</span>
-          {tampilkanPerihal ? (
-            <>
-              <span>Perihal</span>
-              <span>:</span>
-              <span>{perihal || "Perihal surat"}</span>
-            </>
-          ) : null}
-        </div>
+        <table className="paper-meta">
+          <tbody>
+            <tr>
+              <td className="meta-label">Nomor</td>
+              <td className="meta-colon">:</td>
+              <td className="meta-value mono">{nomor || "____/____/____"}</td>
+            </tr>
+            <tr>
+              <td className="meta-label">Lampiran</td>
+              <td className="meta-colon">:</td>
+              <td className="meta-value">-</td>
+            </tr>
+            {tampilkanPerihal ? (
+              <tr>
+                <td className="meta-label">Perihal</td>
+                <td className="meta-colon">:</td>
+                <td className="meta-value">{perihal || "Perihal surat"}</td>
+              </tr>
+            ) : null}
+          </tbody>
+        </table>
 
         <div className="paper-address">
           <div>Kepada Yth.</div>

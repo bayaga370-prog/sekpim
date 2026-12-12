@@ -115,7 +115,7 @@ export async function buatPdf(data: DataSurat): Promise<Buffer> {
   // --- Tanggal ---
   doc.font("Helvetica").fontSize(11).fillColor("#1c1a16");
   doc.text(`${data.kota}, ${formatTanggal(data.tanggal)}`, kiri, y, { width: lebarIsi, align: "right" });
-  y = doc.y + 14;
+  y = doc.y + 9;
 
   // --- Nomor, lampiran, perihal ---
   const barisKepala: Array<[string, string]> = [
@@ -123,12 +123,13 @@ export async function buatPdf(data: DataSurat): Promise<Buffer> {
     ["Lampiran", data.lampiran || "-"],
     ["Perihal", data.perihal],
   ];
-  const lebarLabel = 66;
+  const lebarLabel = 67.5;
+  const lebarTitik = 11.25;
   let yKepala = y;
   for (const [label, isi] of barisKepala) {
     doc.font("Helvetica").fontSize(11).text(label, kiri, yKepala, { width: lebarLabel, continued: false });
-    doc.text(":", kiri + lebarLabel, yKepala, { width: 8 });
-    doc.text(isi, kiri + lebarLabel + 12, yKepala, { width: lebarIsi - lebarLabel - 12 });
+    doc.text(":", kiri + lebarLabel, yKepala, { width: lebarTitik, align: "center" });
+    doc.text(isi, kiri + lebarLabel + lebarTitik, yKepala, { width: lebarIsi - lebarLabel - lebarTitik });
     yKepala = doc.y + 1;
   }
   y = yKepala + 12;

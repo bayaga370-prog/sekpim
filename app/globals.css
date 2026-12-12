@@ -1116,17 +1116,39 @@ form .btn,
 
 .paper-date {
   text-align: right;
-  margin-bottom: 4mm;
+  margin-bottom: 0;
 }
 
 .paper-meta {
-  display: grid;
-  grid-template-columns: 22mm 4mm 1fr;
-  row-gap: 0.6mm;
+  border-collapse: collapse;
+  width: 100%;
+  margin-top: 12px;
   margin-bottom: 4mm;
 }
 
+.paper-meta td {
+  padding: 0;
+  vertical-align: top;
+  line-height: 1.4;
+}
+
+.paper-meta .meta-label {
+  width: 90px;
+  text-align: left;
+}
+
+.paper-meta .meta-colon {
+  width: 15px;
+  text-align: center;
+}
+
+.paper-meta .meta-value {
+  width: auto;
+  text-align: left;
+}
+
 .paper-address {
+  margin-top: 16px;
   margin-bottom: 4.5mm;
 }
 

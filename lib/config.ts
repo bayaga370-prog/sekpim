@@ -1,7 +1,7 @@
 export const APP_NAMA = "Sekpim";
 export const APP_UNIT = "Sekretariat Pimpinan";
 /** Kota pada baris tanggal surat. Ubah sesuai lokasi instansi. */
-export const KOTA_SURAT = "Sleman";
+export const KOTA_SURAT = "Pekalongan";
 
 /** Batas keyakinan klasifikasi. Di bawah ini arsip masuk ke daftar tinjauan. */
 export const AMBANG_KEYAKINAN = 0.62;
