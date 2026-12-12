@@ -106,12 +106,12 @@ export function FormSurat({
     return sisipReferensi(bodyOtomatis, referensi);
   }, [manual, referensi, bodyOtomatis, variabel]);
 
-  const paragraf = useMemo(() => {
+    const paragraf = useMemo(() => {
     const hasil = body
       .split(/\n\s*\n/)
-      .map((p) => p.replace(/\n/g, " ").trim())
-      .filter(Boolean);
-    while (hasil.length > 0 && /^hormat kami[,.]?$/i.test(hasil[hasil.length - 1])) hasil.pop();
+      .map((p) => p.replace(/^\n+|\n+$/g, ""))
+      .filter((p) => p.trim().length > 0);
+    while (hasil.length > 0 && /^hormat kami[,.]?$/i.test(hasil[hasil.length - 1].trim())) hasil.pop();
     return hasil;
   }, [body]);
 
