@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { ArrowLeft, Download, FileText, PenLine, RotateCcw } from "lucide-react";
 import { db } from "@/lib/db";
 import { PageHeader } from "@/components/PageHeader";
+import { ubahNomorSurat } from "@/lib/actions";
 import { Notice } from "@/components/Notice";
 import { PaperPreview } from "@/components/PaperPreview";
 import { formatTanggal } from "@/lib/format";
@@ -17,7 +18,7 @@ export default async function DetailSurat({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ terbit?: string }>;
+  searchParams: Promise<{ terbit?: string; simpan?: string; galat?: string }>;
 }) {
   const [{ id }, query] = await Promise.all([params, searchParams]);
   const nomorId = Number(id);
@@ -64,6 +65,8 @@ export default async function DetailSurat({
             acuan jenis {arsip.jenis.namaJenis} kini memakai teks surat ini.
           </Notice>
         ) : null}
+        {query.simpan === "nomor" ? <Notice tone="ok">Nomor surat diperbarui.</Notice> : null}
+        {query.galat ? <Notice tone="seal">{decodeURIComponent(query.galat)}</Notice> : null}
 
         <div className="grid-2">
           <div className="panel">
@@ -169,6 +172,22 @@ export default async function DetailSurat({
                 </div>
               </section>
             ) : null}
+
+            <section className="panel">
+              <div className="panel-head">
+                <h2 className="panel-title">Ubah nomor surat</h2>
+              </div>
+              <div className="panel-body stack-sm">
+                <p className="hint">Gunakan bila penomoran otomatis tidak sesuai. PDF akan dibuat ulang.</p>
+                <form action={ubahNomorSurat} className="stack-sm">
+                  <input type="hidden" name="id" value={arsip.id} />
+                  <input className="input" name="nomorLengkap" defaultValue={arsip.nomorLengkap} required />
+                  <button className="btn btn-sm btn-primary" type="submit">
+                    Simpan nomor
+                  </button>
+                </form>
+              </div>
+            </section>
 
             <section className="panel">
               <div className="panel-head">

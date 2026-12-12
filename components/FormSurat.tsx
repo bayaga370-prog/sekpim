@@ -409,6 +409,50 @@ export function FormSurat({
                     Nomori paragraf
                   </label>
                 </div>
+                <div className="form-grid">
+                  <div className="field">
+                    <label className="label">Geser tanda tangan (mm)</label>
+                    <div className="row" style={{ gap: 6 }}>
+                      <input
+                        className="input"
+                        type="number"
+                        step={1}
+                        value={format.ttdX}
+                        onChange={(e) => setFormat((lama) => ({ ...lama, ttdX: Number(e.target.value) || 0 }))}
+                        placeholder="X"
+                      />
+                      <input
+                        className="input"
+                        type="number"
+                        step={1}
+                        value={format.ttdY}
+                        onChange={(e) => setFormat((lama) => ({ ...lama, ttdY: Number(e.target.value) || 0 }))}
+                        placeholder="Y"
+                      />
+                    </div>
+                  </div>
+                  <div className="field">
+                    <label className="label">Geser stempel (mm)</label>
+                    <div className="row" style={{ gap: 6 }}>
+                      <input
+                        className="input"
+                        type="number"
+                        step={1}
+                        value={format.stempelX}
+                        onChange={(e) => setFormat((lama) => ({ ...lama, stempelX: Number(e.target.value) || 0 }))}
+                        placeholder="X"
+                      />
+                      <input
+                        className="input"
+                        type="number"
+                        step={1}
+                        value={format.stempelY}
+                        onChange={(e) => setFormat((lama) => ({ ...lama, stempelY: Number(e.target.value) || 0 }))}
+                        placeholder="Y"
+                      />
+                    </div>
+                  </div>
+                </div>
                 <p className="hint">
                   Pengaturan ini dipakai di pratinjau, PDF, dan DOCX surat ini. Surat lama tetap memakai
                   pengaturannya sendiri.
@@ -533,6 +577,8 @@ export function FormSurat({
               kertas={kertas}
               draft
               format={format}
+              draggable
+              onPosisiChange={(patch) => setFormat((lama) => ({ ...lama, ...patch }))}
             />
           </div>
         </div>

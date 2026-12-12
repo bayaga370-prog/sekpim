@@ -1,5 +1,14 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
 import { formatTanggal } from "@/lib/format";
-import { FORMAT_DEFAULT, gayaBadan, gayaParagraf, paragrafSiap, type FormatSurat } from "@/lib/formatSurat";
+import {
+  FORMAT_DEFAULT,
+  gayaBadan,
+  gayaParagraf,
+  paragrafSiap,
+  type FormatSurat,
+} from "@/lib/formatSurat";
 
 export type KopTampil = {
   instansi: string;
@@ -17,6 +26,10 @@ export type PejabatTampil = {
   stempelPath?: string | null;
 };
 
+type PosisiPatch = Partial<
+  Pick<FormatSurat, "ttdX" | "ttdY" | "stempelX" | "stempelY">
+>;
+
 export function PaperPreview({
   kop,
   pejabat,
@@ -29,7 +42,9 @@ export function PaperPreview({
   kertas = "A4",
   draft = false,
   tampilkanPerihal = true,
-  format = FORMAT_DEFAULT,
+  format,
+  draggable = false,
+  onPosisiChange,
 }: {
   kop: KopTampil | null;
   pejabat: PejabatTampil | null;
@@ -43,7 +58,54 @@ export function PaperPreview({
   draft?: boolean;
   tampilkanPerihal?: boolean;
   format?: FormatSurat;
+  draggable?: boolean;
+  onPosisiChange?: (patch: PosisiPatch) => void;
 }) {
+  const f = format ?? FORMAT_DEFAULT;
+  const mediaRef = useRef<HTMLDivElement>(null);
+  const [drag, setDrag] = useState<{
+    target: "ttd" | "stempel";
+    startX: number;
+    startY: number;
+    baseX: number;
+    baseY: number;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!drag) return;
+    function onMove(e: PointerEvent) {
+      const el = mediaRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      const mmPerPx = 68 / rect.width; // sign block width ~68mm
+      const dx = (e.clientX - drag!.startX) * mmPerPx;
+      const dy = (e.clientY - drag!.startY) * mmPerPx;
+      const patch: PosisiPatch =
+        drag!.target === "ttd"
+          ? { ttdX: drag!.baseX + dx, ttdY: drag!.baseY + dy }
+          : { stempelX: drag!.baseX + dx, stempelY: drag!.baseY + dy };
+      onPosisiChange?.(patch);
+    }
+    function onUp() {
+      setDrag(null);
+    }
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+    };
+  }, [drag, onPosisiChange]);
+
+  function mulaiDrag(target: "ttd" | "stempel", e: React.PointerEvent) {
+    if (!draggable) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const baseX = target === "ttd" ? f.ttdX : f.stempelX;
+    const baseY = target === "ttd" ? f.ttdY : f.stempelY;
+    setDrag({ target, startX: e.clientX, startY: e.clientY, baseX, baseY });
+  }
+
   return (
     <div className="paper-holder">
       <article className={`paper ${kertas === "F4" ? "f4" : ""}`} aria-label="Pratinjau surat">
@@ -95,10 +157,10 @@ export function PaperPreview({
           <div className="indent">di tempat</div>
         </div>
 
-        <div className="paper-body" style={gayaBadan(format)}>
-          {paragraf.length === 0 ? <p style={gayaParagraf(format)}>Badan surat akan tampil di sini.</p> : null}
-          {paragrafSiap(paragraf, format).map((isi, index) => (
-            <p key={index} style={gayaParagraf(format)}>
+        <div className="paper-body" style={gayaBadan(f)}>
+          {paragraf.length === 0 ? <p style={gayaParagraf(f)}>Badan surat akan tampil di sini.</p> : null}
+          {paragrafSiap(paragraf, f).map((isi, index) => (
+            <p key={index} style={gayaParagraf(f)}>
               {isi}
             </p>
           ))}
@@ -108,17 +170,69 @@ export function PaperPreview({
           <div className="paper-sign">
             <div>Hormat kami,</div>
             <div>{pejabat.jabatan}</div>
-            {pejabat.stempelPath ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img className="stamp" src={`/api/berkas/${pejabat.stempelPath}`} alt="Stempel" style={{ maxHeight: "20mm" }} />
-            ) : null}
-            {pejabat.ttdPath ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img className="ttd" src={`/api/berkas/${pejabat.ttdPath}`} alt={`Tanda tangan ${pejabat.nama}`} />
-            ) : null}
-            <div className="name">{pejabat.nama}</div>
+            <div
+              ref={mediaRef}
+              className="paper-sign-media"
+              style={{ position: "relative", height: "26mm", marginTop: "4mm", width: "100%" }}
+            >
+              {pejabat.stempelPath ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  className="stamp"
+                  src={`/api/berkas/${pejabat.stempelPath}`}
+                  alt="Stempel"
+                  onPointerDown={(e) => mulaiDrag("stempel", e)}
+                  style={{
+                    position: "absolute",
+                    left: 0,
+                    top: 0,
+                    maxWidth: "42mm",
+                    maxHeight: "42mm",
+                    width: "40mm",
+                    height: "auto",
+                    opacity: 0.85,
+                    zIndex: 1,
+                    transform: `translate(${f.stempelX}mm, ${f.stempelY}mm)`,
+                    cursor: draggable ? "grab" : "default",
+                    touchAction: "none",
+                    userSelect: "none",
+                  }}
+                />
+              ) : null}
+              {pejabat.ttdPath ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  className="ttd"
+                  src={`/api/berkas/${pejabat.ttdPath}`}
+                  alt={`Tanda tangan ${pejabat.nama}`}
+                  onPointerDown={(e) => mulaiDrag("ttd", e)}
+                  style={{
+                    position: "absolute",
+                    right: 0,
+                    top: "4mm",
+                    maxWidth: "52mm",
+                    maxHeight: "24mm",
+                    width: "50mm",
+                    height: "auto",
+                    zIndex: 2,
+                    transform: `translate(${f.ttdX}mm, ${f.ttdY}mm)`,
+                    cursor: draggable ? "grab" : "default",
+                    touchAction: "none",
+                    userSelect: "none",
+                  }}
+                />
+              ) : null}
+            </div>
+            <div className="name" style={{ marginTop: "2mm" }}>
+              {pejabat.nama}
+            </div>
             <div className="name-rule" />
             {pejabat.nomorInduk ? <div>{pejabat.nomorInduk}</div> : null}
+            {draggable ? (
+              <p className="hint" style={{ fontSize: "9pt", marginTop: 6 }}>
+                Geser stempel atau tanda tangan langsung pada pratinjau. Posisi tersimpan otomatis.
+              </p>
+            ) : null}
           </div>
         ) : null}
       </article>

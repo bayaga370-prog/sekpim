@@ -10,6 +10,12 @@ export type FormatSurat = {
   lineSpacing: number;
   paragraphSpacing: number;
   numbering: boolean;
+  /** Pergeseran tanda tangan (mm) dari posisi bawaan. */
+  ttdX: number;
+  ttdY: number;
+  /** Pergeseran stempel (mm) dari posisi bawaan. */
+  stempelX: number;
+  stempelY: number;
 };
 
 export const FORMAT_DEFAULT: FormatSurat = {
@@ -21,6 +27,10 @@ export const FORMAT_DEFAULT: FormatSurat = {
   lineSpacing: 1.5,
   paragraphSpacing: 10,
   numbering: false,
+  ttdX: 0,
+  ttdY: 0,
+  stempelX: 0,
+  stempelY: 0,
 };
 
 const KELUARGA_FONT = ["Arial", "Times New Roman", "Helvetica", "Courier New"] as const;
@@ -49,6 +59,10 @@ export function normalFormat(mentah: unknown): FormatSurat {
     lineSpacing: angkaDalam(obj.lineSpacing, FORMAT_DEFAULT.lineSpacing, 1, 2.5),
     paragraphSpacing: angkaDalam(obj.paragraphSpacing, FORMAT_DEFAULT.paragraphSpacing, 0, 24),
     numbering: booleanDari(obj.numbering),
+    ttdX: angkaDalam(obj.ttdX, 0, -60, 60),
+    ttdY: angkaDalam(obj.ttdY, 0, -60, 60),
+    stempelX: angkaDalam(obj.stempelX, 0, -60, 60),
+    stempelY: angkaDalam(obj.stempelY, 0, -60, 60),
   };
 }
 

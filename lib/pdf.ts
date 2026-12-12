@@ -144,6 +144,7 @@ export async function buatPdf(data: DataSurat): Promise<Buffer> {
 
   // --- Badan surat ---
   const format = data.format ?? FORMAT_DEFAULT;
+  const mmKePt = 2.834645669;
   const lineGap = Math.max(0, (format.lineSpacing - 1) * format.fontSize * 1.2);
   doc.font(fontPdf(format)).fontSize(format.fontSize).fillColor("#1c1a16");
   for (const paragraf of paragrafSiap(data.paragraf, format)) {
@@ -179,7 +180,7 @@ export async function buatPdf(data: DataSurat): Promise<Buffer> {
       try {
         doc.save();
         doc.opacity(0.9);
-        doc.image(stempel, xTtd - 46, yJabatan + 6, { fit: [96, 96] });
+        doc.image(stempel, xTtd - 46 + format.stempelX * mmKePt, yJabatan + 6 + format.stempelY * mmKePt, { fit: [96, 96] });
         doc.restore();
       } catch {
         /* stempel tidak terbaca */
@@ -187,7 +188,7 @@ export async function buatPdf(data: DataSurat): Promise<Buffer> {
     }
     if (ttd) {
       try {
-        doc.image(ttd, xTtd + 24, yJabatan + 4, { fit: [140, 62] });
+        doc.image(ttd, xTtd + 24 + format.ttdX * mmKePt, yJabatan + 4 + format.ttdY * mmKePt, { fit: [140, 62] });
       } catch {
         /* tanda tangan tidak terbaca */
       }

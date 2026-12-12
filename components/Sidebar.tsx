@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Archive, FileStack, LayoutDashboard, LogOut, PenLine, Settings, Stamp, Upload } from "lucide-react";
+import { Archive, Calendar, FileStack, LayoutDashboard, LogOut, PenLine, Settings, Stamp, Upload } from "lucide-react";
 import { keluar } from "@/lib/actions";
 
 const grup = [
@@ -23,7 +23,10 @@ const grup = [
   },
   {
     label: "Arsip",
-    item: [{ href: "/arsip", label: "Buku agenda", icon: Archive }],
+    item: [
+      { href: "/arsip", label: "Buku agenda", icon: Archive },
+      { href: "/agenda", label: "Agenda pimpinan", icon: Calendar },
+    ],
   },
   {
     label: "Sistem",

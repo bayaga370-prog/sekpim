@@ -9,7 +9,7 @@ import { ekstrakTeksPdf } from "@/lib/extract";
 import { simpanBerkas } from "@/lib/storage";
 import { detokenisasi, teksKeHtml } from "@/lib/template";
 import { AMBANG_KEYAKINAN, KOTA_SURAT, type Kertas } from "@/lib/config";
-import { ambilUrut, dataSuratDari, kodeInstansi, sinkronkanCounter } from "@/lib/surat";
+import { ambilUrut, dataSuratDari, kodeInstansi, simpanPdfArsip, sinkronkanCounter } from "@/lib/surat";
 import { buatPdf } from "@/lib/pdf";
 import { bacaFormatJson, normalFormat } from "@/lib/formatSurat";
 import { periksaBanyakPdf, periksaBerkas } from "@/lib/upload";
@@ -481,6 +481,59 @@ export async function terbitkanSurat(formData: FormData) {
 
   segarkanSemua();
   redirect(`/surat/${arsipId}?terbit=1`);
+}
+
+export async function ubahNomorSurat(formData: FormData) {
+  const id = angka(formData, "id");
+  const nomor = teks(formData, "nomorLengkap");
+  if (!id) redirect("/arsip?galat=Data+tidak+ditemukan");
+  if (!nomor) redirect(`/surat/${id}?galat=Nomor+wajib+diisi`);
+
+  const bentrok = await db.arsipSuratKeluar.findFirst({
+    where: { nomorLengkap: nomor, NOT: { id } },
+    select: { id: true },
+  });
+  if (bentrok) redirect(`/surat/${id}?galat=Nomor+sudah+digunakan`);
+
+  const arsip = await db.arsipSuratKeluar.findUnique({ where: { id } });
+  if (!arsip) redirect("/arsip?galat=Data+tidak+ditemukan");
+
+  await db.arsipSuratKeluar.update({ where: { id }, data: { nomorLengkap: nomor } });
+  const terbaru = await db.arsipSuratKeluar.findUnique({ where: { id } });
+  if (terbaru) {
+    try {
+      await simpanPdfArsip(terbaru, { kertas: "A4", kota: KOTA_SURAT });
+    } catch (error) {
+      console.error("PDF gagal dibuat ulang", error);
+    }
+  }
+  segarkanSemua();
+  redirect(`/surat/${id}?simpan=nomor`);
+}
+
+export async function tambahAgenda(formData: FormData) {
+  const tanggalJamInput = teks(formData, "tanggalJam");
+  const tanggalJam = new Date(tanggalJamInput);
+  if (Number.isNaN(tanggalJam.getTime())) redirect("/agenda?galat=Tanggal+jam+tidak+valid");
+  const keteranganAcara = teks(formData, "keteranganAcara");
+  const tempat = teks(formData, "tempat");
+  const penanggungJawab = teks(formData, "penanggungJawab");
+  if (!keteranganAcara || !tempat || !penanggungJawab) {
+    redirect("/agenda?galat=Semua+field+wajib+diisi");
+  }
+  await db.agendaPimpinan.create({
+    data: { tanggalJam, keteranganAcara, tempat, penanggungJawab },
+  });
+  segarkanSemua();
+  redirect("/agenda?simpan=1");
+}
+
+export async function hapusAgenda(formData: FormData) {
+  const id = angka(formData, "id");
+  if (!id) redirect("/agenda?galat=Data+tidak+ditemukan");
+  await db.agendaPimpinan.delete({ where: { id } });
+  segarkanSemua();
+  redirect("/agenda?hapus=1");
 }
 
 export async function ubahStatusMasuk(formData: FormData) {
