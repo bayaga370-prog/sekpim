@@ -165,10 +165,10 @@ export function PaperPreview({
           <div>di tempat</div>
         </div>
 
-        <div className="paper-body" style={gayaBadan(f)}>
+        <div className="paper-body" style={{...gayaBadan(f), whiteSpace: "pre-line"}}>
           {paragraf.length === 0 ? <p style={gayaParagraf(f)}>Badan surat akan tampil di sini.</p> : null}
           {paragrafSiap(paragraf, f).map((isi, index) => (
-            <p key={index} style={gayaParagraf(f)}>
+            <p key={index} style={{...gayaParagraf(f), whiteSpace: "pre-line"}}>
               {isi}
             </p>
           ))}
