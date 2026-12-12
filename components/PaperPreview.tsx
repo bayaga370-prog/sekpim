@@ -110,11 +110,15 @@ export function PaperPreview({
     <div className="paper-holder">
       <article className={`paper ${kertas === "F4" ? "f4" : ""}`} aria-label="Pratinjau surat">
         {draft ? <span className="paper-draft">DRAF</span> : null}
-
+        <div className="letter-container">
         <div className="paper-kop">
           {kop?.gambarPath ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={`/api/berkas/${kop.gambarPath}`} alt={`Kop ${kop.instansi}`} />
+            <img
+              src={`/api/berkas/${kop.gambarPath}`}
+              alt={`Kop ${kop.instansi}`}
+              style={{ width: "100%", height: "auto", display: "block", margin: "0 auto", objectFit: "contain" }}
+            />
           ) : (
             <>
               <div className="instansi">{kop?.instansi ?? "Nama instansi"}</div>
@@ -127,27 +131,27 @@ export function PaperPreview({
         </div>
         {kop?.gambarPath ? <div style={{ height: 14 }} /> : <div className="paper-rule" />}
 
-        <div className="paper-date">
+        <div className="paper-date" style={{ textAlign: "right", width: "100%", marginTop: "12px" }}>
           {kota}, {formatTanggal(tanggal)}
         </div>
 
-        <table className="paper-meta">
+        <table style={{ borderCollapse: "collapse", width: "auto", marginTop: "10px" }}>
           <tbody>
             <tr>
-              <td className="meta-label">Nomor</td>
-              <td className="meta-colon">:</td>
-              <td className="meta-value mono">{nomor || "____/____/____"}</td>
+              <td style={{ width: "85px", padding: "2px 0", verticalAlign: "top" }}>Nomor</td>
+              <td style={{ width: "15px", padding: "2px 0", textAlign: "center", verticalAlign: "top" }}>:</td>
+              <td style={{ padding: "2px 0", verticalAlign: "top" }}>{nomor || "____/____/____"}</td>
             </tr>
             <tr>
-              <td className="meta-label">Lampiran</td>
-              <td className="meta-colon">:</td>
-              <td className="meta-value">-</td>
+              <td style={{ width: "85px", padding: "2px 0", verticalAlign: "top" }}>Lampiran</td>
+              <td style={{ width: "15px", padding: "2px 0", textAlign: "center", verticalAlign: "top" }}>:</td>
+              <td style={{ padding: "2px 0", verticalAlign: "top" }}>-</td>
             </tr>
             {tampilkanPerihal ? (
               <tr>
-                <td className="meta-label">Perihal</td>
-                <td className="meta-colon">:</td>
-                <td className="meta-value">{perihal || "Perihal surat"}</td>
+                <td style={{ width: "85px", padding: "2px 0", verticalAlign: "top" }}>Perihal</td>
+                <td style={{ width: "15px", padding: "2px 0", textAlign: "center", verticalAlign: "top" }}>:</td>
+                <td style={{ padding: "2px 0", verticalAlign: "top" }}>{perihal || "Perihal surat"}</td>
               </tr>
             ) : null}
           </tbody>
@@ -156,11 +160,9 @@ export function PaperPreview({
         <div className="paper-address">
           <div>Kepada Yth.</div>
           {(tujuan.length ? tujuan : ["Tujuan surat"]).map((baris, index) => (
-            <div key={`${baris}-${index}`} className="indent">
-              {baris}
-            </div>
+            <div key={`${baris}-${index}`}>{baris}</div>
           ))}
-          <div className="indent">di tempat</div>
+          <div>di tempat</div>
         </div>
 
         <div className="paper-body" style={gayaBadan(f)}>
@@ -241,6 +243,7 @@ export function PaperPreview({
             ) : null}
           </div>
         ) : null}
+        </div>
       </article>
     </div>
   );

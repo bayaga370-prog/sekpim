@@ -1069,8 +1069,15 @@ form .btn,
   width: 210mm;
   min-height: 297mm;
   margin: 0 auto;
-  padding: 20mm 20mm 18mm;
+  padding: 0;
   box-shadow: 0 1px 2px rgba(27, 26, 21, 0.08), 0 14px 34px rgba(27, 26, 21, 0.1);
+}
+
+.letter-container {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 20mm 20mm 18mm;
+  margin: 0;
 }
 
 .paper.f4 {
@@ -1086,7 +1093,10 @@ form .btn,
 .paper-kop img {
   display: block;
   max-width: 100%;
-  margin: 0 auto 4mm;
+  width: 100%;
+  height: auto;
+  margin: 0 auto;
+  object-fit: contain;
 }
 
 .paper-kop .instansi {
@@ -1116,24 +1126,30 @@ form .btn,
 
 .paper-date {
   text-align: right;
+  width: 100%;
+  margin-top: 12px;
   margin-bottom: 0;
+  margin-left: 0;
+  margin-right: 0;
 }
 
 .paper-meta {
   border-collapse: collapse;
-  width: 100%;
-  margin-top: 12px;
+  width: auto;
+  margin-top: 10px;
   margin-bottom: 4mm;
+  margin-left: 0;
+  margin-right: 0;
 }
 
 .paper-meta td {
-  padding: 0;
+  padding: 2px 0;
   vertical-align: top;
   line-height: 1.4;
 }
 
 .paper-meta .meta-label {
-  width: 90px;
+  width: 85px;
   text-align: left;
 }
 
@@ -1145,15 +1161,18 @@ form .btn,
 .paper-meta .meta-value {
   width: auto;
   text-align: left;
+  font-family: inherit;
 }
 
 .paper-address {
   margin-top: 16px;
   margin-bottom: 4.5mm;
+  margin-left: 0;
+  margin-right: 0;
 }
 
 .paper-address .indent {
-  padding-left: 5mm;
+  padding-left: 0;
 }
 
 .paper-body p {
