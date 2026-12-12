@@ -24,7 +24,13 @@ async function teksLapisanPdf(data: Uint8Array): Promise<{ teks: string; halaman
       (it) => typeof it.str === "string" && it.str.trim().length > 0 && Array.isArray(it.transform)
     );
 
-    // Urutkan teks dari atas ke bawah (koordinat Y menurun), lalu kiri ke kanan (koordinat X menaik)
+    if (items.length === 0) continue;
+
+    // Cari batas margin kiri utama halaman untuk mendeteksi indentasi multilevel list
+    const semuaX = items.map((it) => it.transform![4]).sort((a, b) => a - b);
+    const marginKiri = semuaX[Math.floor(semuaX.length * 0.1)] ?? semuaX[0];
+
+    // Urutkan dari atas ke bawah (Y menurun), lalu kiri ke kanan (X menaik)
     items.sort((a, b) => {
       const yA = a.transform![5];
       const yB = b.transform![5];
@@ -39,6 +45,12 @@ async function teksLapisanPdf(data: Uint8Array): Promise<{ teks: string; halaman
     const tutupBaris = (yBerikutnya: number | null) => {
       if (barisSekarang.length === 0) return;
       barisSekarang.sort((a, b) => a.transform![4] - b.transform![4]);
+
+      const xAwal = barisSekarang[0].transform![4];
+      const selisihIndent = Math.max(0, xAwal - marginKiri);
+      const levelIndent = selisihIndent > 10 ? Math.min(8, Math.round(selisihIndent / 14)) : 0;
+      const indentasi = "  ".repeat(levelIndent);
+
       let teksBaris = "";
       let akhirX = -Infinity;
       for (const seg of barisSekarang) {
@@ -50,7 +62,8 @@ async function teksLapisanPdf(data: Uint8Array): Promise<{ teks: string; halaman
         teksBaris += kata;
         akhirX = x + (seg.width || kata.length * 4);
       }
-      hasilBaris.push(teksBaris.trim());
+      hasilBaris.push(indentasi + teksBaris.trim());
+
       if (ySekarang !== null && yBerikutnya !== null && ySekarang - yBerikutnya > 19) {
         hasilBaris.push("");
       }
@@ -79,10 +92,6 @@ async function teksLapisanPdf(data: Uint8Array): Promise<{ teks: string; halaman
   return { teks, halaman: jumlah };
 }
 
-/**
- * Ambil teks dari PDF dengan mempertahankan baris baru dan jarak paragraf.
- * Bila lapisan teks kosong (hasil pindai), halaman dibaca menggunakan OCR.
- */
 export async function ekstrakTeksPdf(data: Uint8Array): Promise<HasilEkstraksi> {
   const cadangan = data.slice();
   let teks = "";
@@ -95,7 +104,15 @@ export async function ekstrakTeksPdf(data: Uint8Array): Promise<HasilEkstraksi> 
     teks = "";
   }
 
-  const bersih = teks.replace(/\r\n/g, "\n").replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim();
+  // Rapikan spasi ganda di dalam isi baris tanpa menghapus spasi indentasi di awal baris
+  const bersih = teks
+    .replace(/\r\n/g, "\n")
+    .split("\n")
+    .map((line) => line.replace(/^(\s*)(.*)$/, (_, spasi, isi) => spasi + isi.replace(/[ \t]+/g, " ").trimEnd()))
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+
   const pindai = bersih.replace(/\s/g, "").length < 120;
 
   if (!pindai) {
