@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { klasifikasi, nomorLengkap } from "@/lib/classify";
-import { ekstrakTeksPdf } from "@/lib/extract";
+import { ekstrakTeksPdf } from "@/lib/extract";\nimport { ambilBadanSurat } from "@/lib/template";
 import { simpanBerkas } from "@/lib/storage";
 import { detokenisasi, teksKeHtml } from "@/lib/template";
 import { AMBANG_KEYAKINAN, KOTA_SURAT, type Kertas } from "@/lib/config";
@@ -120,10 +120,11 @@ export async function tambahJenisSurat(formData: FormData) {
     "latestBaseText",
     "Dengan hormat,\n\n{{isi}}\n\nDemikian surat ini kami sampaikan. Atas perhatiannya kami ucapkan terima kasih.\n\nHormat kami,",
   );
+  const dasarBadan = ambilBadanSurat(dasar);
 
   try {
     await db.masterJenisSurat.create({
-      data: { namaJenis, kodeSurat, defaultKopId, defaultTtdId, latestBaseText: dasar },
+      data: { namaJenis, kodeSurat, defaultKopId, defaultTtdId, latestBaseText: dasarBadan },
     });
   } catch {
     redirect("/jenis?galat=Jenis+surat+sudah+ada");
@@ -141,6 +142,7 @@ export async function simpanJenisSurat(formData: FormData) {
   if (!namaJenis || !kodeSurat) redirect("/jenis?galat=Nama+dan+kode+jenis+wajib+diisi");
 
   try {
+    const badanBaru = ambilBadanSurat(latestBaseText);
     await db.masterJenisSurat.update({
       where: { id },
       data: {
@@ -148,7 +150,7 @@ export async function simpanJenisSurat(formData: FormData) {
         kodeSurat,
         defaultKopId: angka(formData, "defaultKopId"),
         defaultTtdId: angka(formData, "defaultTtdId"),
-        latestBaseText,
+        latestBaseText: badanBaru,
       },
     });
   } catch {
@@ -328,17 +330,17 @@ export async function unggahArsip(formData: FormData) {
           tanggal: hasil.tanggal,
           tujuan: hasil.tujuan || "Belum diketahui",
           perihal: hasil.perihal,
-          isiPlain: teksPdf || ringkasan,
-          isiHtml: teksKeHtml(teksPdf || ringkasan),
+          isiPlain: ambilBadanSurat(teksPdf) || ringkasan,
+          isiHtml: teksKeHtml(ambilBadanSurat(teksPdf) || ringkasan),
           pdfPath: simpanPath,
           status: "IMPOR",
         },
       });
       await sinkronkanCounter(jenis.id, nomor, hasil.tanggal);
-      if ((!sebelumnya || hasil.tanggal >= sebelumnya.tanggal) && teksPdf.trim()) {
+      if ((!sebelumnya || hasil.tanggal >= sebelumnya.tanggal) && ambilBadanSurat(teksPdf).trim()) {
         await db.masterJenisSurat.update({
           where: { id: jenis.id },
-          data: { latestBaseText: teksPdf.slice(0, 6000) },
+          data: { latestBaseText: ambilBadanSurat(teksPdf).slice(0, 6000) },
         });
       }
       keluar += 1;
@@ -469,7 +471,7 @@ export async function terbitkanSurat(formData: FormData) {
 
   await db.masterJenisSurat.update({
     where: { id: jenis.id },
-    data: { latestBaseText: detokenisasi(badan, variabel).slice(0, 8000) },
+    data: { latestBaseText: ambilBadanSurat(detokenisasi(badan, variabel)).slice(0, 8000) },
   });
 
   if (masukId) {

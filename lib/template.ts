@@ -99,3 +99,26 @@ export function paragrafDari(teks: string): string[] {
   while (hasil.length > 0 && /^hormat kami[,.]?$/i.test(hasil[hasil.length - 1])) hasil.pop();
   return hasil;
 }
+
+/** Ambil hanya badan surat dari teks PDF lengkap, dengan mengangkat Kop di atas dan menonaktifkan Blok TTD di bawah. */
+export function ambilBadanSurat(teksLengkap: string): string {
+  // Pindah menjadi array baris
+  const baris = teksLengkap.split(/\n+/);
+  // Temukan baris awal: lewati baris yang mengandung identitas Kop (instansi/unit)
+  let mulai = 0;
+  while (mulai < baris.length && !/^(?:SEKRETARIAT|SEKPIM|Instansi|Unit|hormat kami)/i.test(baris[mulai])) {
+    mulai += 1;
+  }
+  // Dari baris setelah Kop, cari baris isi sampai sebelum blok TTD
+  let isiMulai = mulai + 1;
+  while (isiMulai < baris.length && !/^(?:SEKRETARIAT|SEKPIM|Instansi|Unit|hormat kami)/i.test(baris[isiMulai])) {
+    isiMulai += 1;
+  }
+  // Ambil dari baris setelah Kop hingga sebelum blok TTD
+  let akhir = baris.length - 1;
+  while (akhir > isiMulai && /^hormat kami|^ttd|^tanda tangan|^stempel/i.test(baris[akhir])) {
+    akhir -= 1;
+  }
+  // Kembalikan teks gabungan
+  return baris.slice(isiMulai, akhir + 1).join("\n");
+}
