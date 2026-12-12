@@ -5,8 +5,9 @@ import { redirect } from "next/navigation";
 import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { klasifikasi, nomorLengkap } from "@/lib/classify";
-import { ekstrakTeksPdf } from "@/lib/extract";\nimport { ambilBadanSurat } from "@/lib/template";
-import { simpanBerkas } from "@/lib/storage";
+import { ekstrakTeksPdf } from "@/lib/extract";
+import { ambilBadanSurat } from "@/lib/template";
+import { bacaBerkas, simpanBerkas } from "@/lib/storage";
 import { detokenisasi, teksKeHtml } from "@/lib/template";
 import { AMBANG_KEYAKINAN, KOTA_SURAT, type Kertas } from "@/lib/config";
 import { ambilUrut, dataSuratDari, kodeInstansi, simpanPdfArsip, sinkronkanCounter } from "@/lib/surat";
@@ -548,69 +549,60 @@ export async function ubahStatusMasuk(formData: FormData) {
 }
 
 export async function reEkstrakSemuaArsip() {
-  // Ambil semua arsip surat keluar dengan pdfPath
   const arsipKeluar = await db.arsipSuratKeluar.findMany({
     where: { pdfPath: { not: null } },
-    select: { id: true, pdfPath: true, jenisSuratId: true },
+    select: { id: true, pdfPath: true, jenisSuratId: true, tanggal: true },
+    orderBy: [{ tanggal: "desc" }, { id: "desc" }],
   });
-
-  // Ambil semua arsip surat masuk dengan pdfPath
   const arsipMasuk = await db.arsipSuratMasuk.findMany({
     where: { pdfPath: { not: null } },
-    select: { id: true, pdfPath: true, jenisSuratId: true },
+    select: { id: true, pdfPath: true },
   });
+  const kops = await db.masterKop.findMany({ select: { instansi: true } });
+  const instansiKunci = kops.map((k) => k.instansi);
 
-  const semua = [...arsipKeluar, ...arsipMasuk];
-  let berhasil = 0;
-  let gagal = 0;
+  let keluarBerhasil = 0, keluarGagal = 0, masukBerhasil = 0, masukGagal = 0;
 
-  for (const arsip of semua) {
+  // Latest Keluar per jenis = first in desc order
+  const latestPerJenis = new Map<number, number>();
+  for (const a of arsipKeluar) if (!latestPerJenis.has(a.jenisSuratId)) latestPerJenis.set(a.jenisSuratId, a.id);
+
+  for (const arsip of arsipKeluar) {
     try {
-      // Baca file dari path
-      const fs = require("fs");
-      const fullPath = process.cwd() + "/" + arsip.pdfPath;
-      if (!fs.existsSync(fullPath)) {
-        gagal += 1;
-        continue;
-      }
-      const buffer = fs.readFileSync(fullPath);
-
-      // Ekstrak teks baru
+      if (!arsip.pdfPath) { keluarGagal++; continue; }
+      const buffer = await bacaBerkas(arsip.pdfPath);
+      if (!buffer) { keluarGagal++; continue; }
       const { teks: teksBaru } = await ekstrakTeksPdf(new Uint8Array(buffer));
-
-      // Update arsip dengan teks baru (membersihkan Kop/TTD)
       const badanBaru = ambilBadanSurat(teksBaru);
-
-      // Update field sesuai tipe arsip
-      if (arsip.id <= 1000) { // Arsip Keluar
-        await db.arsipSuratKeluar.update({
-          where: { id: arsip.id },
-          data: { isiPlain: badanBaru, isiHtml: teksKeHtml(badanBaru) },
-        });
-      } else { // Arsip Masuk
-        await db.arsipSuratMasuk.update({
-          where: { id: arsip.id },
-          data: { perihal: badanBaru },
-        });
-      }
-
-      // Update latestBaseText di masterJenisSurat
-      const jenis = await db.masterJenisSurat.findUnique({
-        where: { id: arsip.jenisSuratId },
+      if (!badanBaru.trim()) { keluarGagal++; continue; }
+      const isLatest = latestPerJenis.get(arsip.jenisSuratId) === arsip.id;
+      await db.$transaction(async (tx) => {
+        await tx.arsipSuratKeluar.update({ where: { id: arsip.id }, data: { isiPlain: badanBaru, isiHtml: teksKeHtml(badanBaru) } });
+        if (isLatest) await tx.masterJenisSurat.update({ where: { id: arsip.jenisSuratId }, data: { latestBaseText: badanBaru.slice(0, 8000) } });
       });
-      if (jenis) {
-        await db.masterJenisSurat.update({
-          where: { id: jenis.id },
-          data: { latestBaseText: badanBaru.slice(0, 8000) },
-        });
-      }
-
-      berhasil += 1;
-    } catch (error) {
-      console.error("Gagal re-ekstrak arsip " + arsip.id + ":", error);
-      gagal += 1;
-    }
+      keluarBerhasil++;
+    } catch (e) { console.error("Gagal re-ekstrak keluar " + arsip.id, e); keluarGagal++; }
   }
 
-  return { berhasil, gagal, total: semua.length };
+  for (const arsip of arsipMasuk) {
+    try {
+      if (!arsip.pdfPath) { masukGagal++; continue; }
+      const buffer = await bacaBerkas(arsip.pdfPath);
+      if (!buffer) { masukGagal++; continue; }
+      const ek = await ekstrakTeksPdf(new Uint8Array(buffer));
+      if (!ek.teks.trim()) { masukGagal++; continue; }
+      const hasil = klasifikasi(ek.teks, { instansiKunci, teksOcr: ek.sumberOcr });
+      const data: Record<string, unknown> = {};
+      if (hasil.nomor) data.nomorAsal = hasil.nomor;
+      if (hasil.perihal && hasil.perihal !== "Tanpa perihal") data.perihal = hasil.perihal;
+      if (hasil.pengirim && hasil.pengirim !== "Belum diketahui") data.pengirim = hasil.pengirim;
+      if (hasil.ringkasan) data.ringkasanAi = hasil.ringkasan.slice(0, 240);
+      // Do not overwrite tanggal/status/jenis with guesses; only fill readable fields.
+      if (Object.keys(data).length) await db.arsipSuratMasuk.update({ where: { id: arsip.id }, data: data as never });
+      masukBerhasil++;
+    } catch (e) { console.error("Gagal re-ekstrak masuk " + arsip.id, e); masukGagal++; }
+  }
+
+  segarkanSemua();
+  return { berhasil: keluarBerhasil + masukBerhasil, gagal: keluarGagal + masukGagal, keluarBerhasil, keluarGagal, masukBerhasil, masukGagal, total: arsipKeluar.length + arsipMasuk.length };
 }
