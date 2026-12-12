@@ -5,7 +5,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { Empty } from "@/components/Empty";
 import { formatTanggalPendek } from "@/lib/format";
 import { STATUS_MASUK } from "@/lib/config";
-import { ubahStatusMasuk } from "@/lib/actions";
+import { ubahStatusMasuk, reEkstrakSemuaArsip } from "@/lib/actions";
 
 export const dynamic = "force-dynamic";
 
@@ -70,6 +70,18 @@ export default async function ArsipPage({
         sub="Riwayat surat keluar dan masuk. Setiap baris bisa dipakai lagi sebagai acuan atau balasan."
         actions={
           <>
+            <button
+              className="btn btn-primary"
+              onClick={async () => {
+                const result = await reEkstrakSemuaArsip();
+                alert(`Re-ekstrak selesai: ${result.bhasil} berhasil, ${result.gagal} gagal dari ${result.total} total`);
+                window.location.reload();
+              }}
+              disabled={jumlahKeluar + jumlahMasuk === 0}
+            >
+              <RotateCcwCcw size={15} strokeWidth={1.5} aria-hidden />
+              Re-ekstrak Semua PDF Lama
+            </button>
             <Link className="btn" href="/inisiasi">
               <Inbox size={15} strokeWidth={1.5} aria-hidden />
               Unggah surat masuk

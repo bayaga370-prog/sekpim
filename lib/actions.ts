@@ -546,3 +546,71 @@ export async function ubahStatusMasuk(formData: FormData) {
   segarkanSemua();
   redirect(`/arsip?tab=masuk&simpan=status`);
 }
+
+export async function reEkstrakSemuaArsip() {
+  // Ambil semua arsip surat keluar dengan pdfPath
+  const arsipKeluar = await db.arsipSuratKeluar.findMany({
+    where: { pdfPath: { not: null } },
+    select: { id: true, pdfPath: true, jenisSuratId: true },
+  });
+
+  // Ambil semua arsip surat masuk dengan pdfPath
+  const arsipMasuk = await db.arsipSuratMasuk.findMany({
+    where: { pdfPath: { not: null } },
+    select: { id: true, pdfPath: true, jenisSuratId: true },
+  });
+
+  const semua = [...arsipKeluar, ...arsipMasuk];
+  let berhasil = 0;
+  let gagal = 0;
+
+  for (const arsip of semua) {
+    try {
+      // Baca file dari path
+      const fs = require("fs");
+      const fullPath = process.cwd() + "/" + arsip.pdfPath;
+      if (!fs.existsSync(fullPath)) {
+        gagal += 1;
+        continue;
+      }
+      const buffer = fs.readFileSync(fullPath);
+
+      // Ekstrak teks baru
+      const { teks: teksBaru } = await ekstrakTeksPdf(new Uint8Array(buffer));
+
+      // Update arsip dengan teks baru (membersihkan Kop/TTD)
+      const badanBaru = ambilBadanSurat(teksBaru);
+
+      // Update field sesuai tipe arsip
+      if (arsip.id <= 1000) { // Arsip Keluar
+        await db.arsipSuratKeluar.update({
+          where: { id: arsip.id },
+          data: { isiPlain: badanBaru, isiHtml: teksKeHtml(badanBaru) },
+        });
+      } else { // Arsip Masuk
+        await db.arsipSuratMasuk.update({
+          where: { id: arsip.id },
+          data: { perihal: badanBaru },
+        });
+      }
+
+      // Update latestBaseText di masterJenisSurat
+      const jenis = await db.masterJenisSurat.findUnique({
+        where: { id: arsip.jenisSuratId },
+      });
+      if (jenis) {
+        await db.masterJenisSurat.update({
+          where: { id: jenis.id },
+          data: { latestBaseText: badanBaru.slice(0, 8000) },
+        });
+      }
+
+      berhasil += 1;
+    } catch (error) {
+      console.error("Gagal re-ekstrak arsip " + arsip.id + ":", error);
+      gagal += 1;
+    }
+  }
+
+  return { berhasil, gagal, total: semua.length };
+}
