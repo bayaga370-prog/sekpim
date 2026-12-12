@@ -131,27 +131,26 @@ export function PaperPreview({
         </div>
         {kop?.gambarPath ? <div style={{ height: 14 }} /> : <div className="paper-rule" />}
 
-        <div className="paper-date" style={{ textAlign: "right", width: "100%", marginTop: "12px" }}>
-          {kota}, {formatTanggal(tanggal)}
-        </div>
-
-        <table style={{ borderCollapse: "collapse", width: "auto", marginTop: "10px" }}>
+        <table style={{ borderCollapse: "collapse", width: "100%" }}>
           <tbody>
             <tr>
               <td style={{ width: "85px", padding: "2px 0", verticalAlign: "top" }}>Nomor</td>
               <td style={{ width: "15px", padding: "2px 0", textAlign: "center", verticalAlign: "top" }}>:</td>
-              <td style={{ padding: "2px 0", verticalAlign: "top" }}>{nomor || "____/____/____"}</td>
+              <td style={{ width: "auto", padding: "2px 0", verticalAlign: "top" }}>{nomor || "____/____/____"}</td>
+              <td style={{ width: "auto", padding: "2px 0", textAlign: "right", verticalAlign: "top" }}>{kota}, {formatTanggal(tanggal)}</td>
             </tr>
             <tr>
               <td style={{ width: "85px", padding: "2px 0", verticalAlign: "top" }}>Lampiran</td>
               <td style={{ width: "15px", padding: "2px 0", textAlign: "center", verticalAlign: "top" }}>:</td>
-              <td style={{ padding: "2px 0", verticalAlign: "top" }}>-</td>
+              <td style={{ width: "auto", padding: "2px 0", verticalAlign: "top" }}>-</td>
+              <td style={{ width: "auto", padding: "2px 0", verticalAlign: "top" }}></td>
             </tr>
             {tampilkanPerihal ? (
               <tr>
                 <td style={{ width: "85px", padding: "2px 0", verticalAlign: "top" }}>Perihal</td>
                 <td style={{ width: "15px", padding: "2px 0", textAlign: "center", verticalAlign: "top" }}>:</td>
-                <td style={{ padding: "2px 0", verticalAlign: "top" }}>{perihal || "Perihal surat"}</td>
+                <td style={{ width: "auto", padding: "2px 0", verticalAlign: "top" }}>{perihal || "Perihal surat"}</td>
+                <td style={{ width: "auto", padding: "2px 0", verticalAlign: "top" }}></td>
               </tr>
             ) : null}
           </tbody>

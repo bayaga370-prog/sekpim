@@ -69,22 +69,62 @@ export async function buatDocx(data: DataSurat): Promise<Buffer> {
     new Paragraph({ spacing: { after: 160 }, children: [] }),
   );
 
-  for (const [label, isi] of [
-    ["Nomor", data.nomor],
-    ["Lampiran", data.lampiran || "-"],
-    ["Perihal", data.perihal],
-  ] as Array<[string, string]>) {
-    anak.push(
-      new Paragraph({
-        spacing: { after: 40, line: 264 },
-        tabStops: [
-          { type: TabStopType.CENTER, position: 1388 },
-          { type: TabStopType.LEFT, position: 1500 },
-        ],
-        children: [new TextRun({ text: label, size: 22 }), new TextRun({ text: `\t:\t${isi}`, size: 22 })],
-      }),
-    );
-  }
+  // Baris 1: Nomor (kiri), titik dua (center), isi nomor (left), Tanggal (right)
+  anak.push(
+    new Paragraph({
+      spacing: { after: 40, line: 264 },
+      tabStops: [
+        { type: TabStopType.LEFT, position: 1100 },
+        { type: TabStopType.CENTER, position: 1388 },
+        { type: TabStopType.LEFT, position: 1500 },
+        { type: TabStopType.RIGHT, position: 1600 },
+      ],
+      children: [
+        new TextRun({ text: "Nomor", size: 22 }),
+        new TextRun({ text: ":", size: 22 }),
+        new TextRun({ text: data.nomor || "____/____/____", size: 22 }),
+        new TextRun({ text: data.kota + ", " + formatTanggal(data.tanggal), size: 22 }),
+      ],
+    }),
+  );
+
+  // Baris 2: Lampiran (kiri), titik dua (center), isi (left), kosong (right)
+  anak.push(
+    new Paragraph({
+      spacing: { after: 40, line: 264 },
+      tabStops: [
+        { type: TabStopType.LEFT, position: 1100 },
+        { type: TabStopType.CENTER, position: 1388 },
+        { type: TabStopType.LEFT, position: 1500 },
+        { type: TabStopType.RIGHT, position: 1600 },
+      ],
+      children: [
+        new TextRun({ text: "Lampiran", size: 22 }),
+        new TextRun({ text: ":", size: 22 }),
+        new TextRun({ text: data.lampiran || "-", size: 22 }),
+        new TextRun({ text: "", size: 22 }),
+      ],
+    }),
+  );
+
+  // Baris 3: Perihal (kiri), titik dua (center), isi (left), kosong (right)
+  anak.push(
+    new Paragraph({
+      spacing: { after: 40, line: 264 },
+      tabStops: [
+        { type: TabStopType.LEFT, position: 1100 },
+        { type: TabStopType.CENTER, position: 1388 },
+        { type: TabStopType.LEFT, position: 1500 },
+        { type: TabStopType.RIGHT, position: 1600 },
+      ],
+      children: [
+        new TextRun({ text: "Perihal", size: 22 }),
+        new TextRun({ text: ":", size: 22 }),
+        new TextRun({ text: data.perihal, size: 22 }),
+        new TextRun({ text: "", size: 22 }),
+      ],
+    }),
+  );
 
   anak.push(new Paragraph({ spacing: { after: 200 }, children: [] }));
   anak.push(paragrafTeks("Kepada Yth."));

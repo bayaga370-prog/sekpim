@@ -112,27 +112,29 @@ export async function buatPdf(data: DataSurat): Promise<Buffer> {
     y += 16;
   }
 
-  // --- Tanggal ---
+  // --- Tanggal di baris pertama tabel metadata ---
+  const lebarTanggal = 120;
+  const tandatanganLabel = "Nomor";
   doc.font("Helvetica").fontSize(11).fillColor("#1c1a16");
-  doc.text(`${data.kota}, ${formatTanggal(data.tanggal)}`, kiri, y, { width: lebarIsi, align: "right" });
-  y = doc.y + 7.5;
+  // Baris 1: Nomor (kiri), titik dua (center), isi nomor (left), Tanggal (right)
+  doc.text(tandatanganLabel, kiri, y, { width: 63.75, continued: false });
+  doc.text(":", kiri + 63.75, y, { width: 11.25, align: "center" });
+  doc.text(data.nomor || "____/____/____", kiri + 63.75 + 11.25, y, { width: lebarIsi - 63.75 - 11.25, align: "left" });
+  const teksTanggal = data.kota + ", " + formatTanggal(data.tanggal);
+  doc.text(teksTanggal, kiri + lebarIsi - lebarTanggal, y, { width: lebarTanggal, align: "right" });
+  y = doc.y + 12;
 
-  // --- Nomor, lampiran, perihal ---
-  const barisKepala: Array<[string, string]> = [
-    ["Nomor", data.nomor],
-    ["Lampiran", data.lampiran || "-"],
-    ["Perihal", data.perihal],
-  ];
-  const lebarLabel = 63.75;
-  const lebarTitik = 11.25;
-  let yKepala = y;
-  for (const [label, isi] of barisKepala) {
-    doc.font("Helvetica").fontSize(11).text(label, kiri, yKepala, { width: lebarLabel, continued: false });
-    doc.text(":", kiri + lebarLabel, yKepala, { width: lebarTitik, align: "center" });
-    doc.text(isi, kiri + lebarLabel + lebarTitik, yKepala, { width: lebarIsi - lebarLabel - lebarTitik });
-    yKepala = doc.y + 1;
-  }
-  y = yKepala + 12;
+  // Baris 2: Lampiran (kiri), titik dua (center), isi (left), kosong (right)
+  doc.text("Lampiran", kiri, y, { width: 63.75, continued: false });
+  doc.text(":", kiri + 63.75, y, { width: 11.25, align: "center" });
+  doc.text(data.lampiran || "-", kiri + 63.75 + 11.25, y, { width: lebarIsi - 63.75 - 11.25, align: "left" });
+  y = doc.y + 12;
+
+  // Baris 3: Perihal (kiri), titik dua (center), isi (left), kosong (right)
+  doc.text("Perihal", kiri, y, { width: 63.75, continued: false });
+  doc.text(":", kiri + 63.75, y, { width: 11.25, align: "center" });
+  doc.text(data.perihal, kiri + 63.75 + 11.25, y, { width: lebarIsi - 63.75 - 11.25, align: "left" });
+  y = doc.y + 12;
 
   // --- Tujuan ---
   doc.font("Helvetica").fontSize(11);
