@@ -135,19 +135,20 @@ export function ambilBadanSurat(teksLengkap: string): string {
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 
-  // Pastikan baris tujuan surat terpisah rapi
+  // 1. Pisahkan Kepada Yth., nama tujuan, dan "di Tempat" ke baris masing-masing
   isi = isi
-    .replace(/^(Kepada Yth\.)\s+(?!\n)/im, "$1\n")
+    .replace(/^(Kepada Yth\.)\s*(?!\n)/im, "$1\n")
     .replace(/\s+(di Tempat|di\s+[A-Z][a-zA-Z\s]+)$/gm, "\n$1");
 
-  // Pastikan rincian kegiatan (Hari/Tanggal, Waktu, Tempat, Acara, dll.) turun ke baris baru
+  // 2. Pisahkan label rincian kegiatan (Hari/Tanggal, Waktu, Tempat, Acara, dll.) ke baris baru
   isi = isi.replace(
-    /\s+(Hari\s*\/?\s*Tanggal|Hari|Tanggal|Waktu|Pukul|Tempat|Lokasi|Acara|Kegiatan|Agenda)\s*:/gi,
-    "\n$1:"
+    /([^\n])\s*(Hari\s*\/?\s*Tanggal|Hari|Tanggal|Waktu|Pukul|Tempat|Lokasi|Acara|Kegiatan|Agenda)\s*:/gi,
+    "$1\n$2:"
   );
 
-  // Pastikan item numbering / bullet yang menempel dalam satu baris terpisah ke baris baru
-  isi = isi.replace(/([.:;])\s+((?:\d+|[a-zA-Z])[.)]|[•\-–])\s+/g, "$1\n$2 ");
+  // 3. Pisahkan item numbering / bullet / sub-poin yang menempel dalam satu baris ke baris baru
+  isi = isi.replace(/([.:;])\s*((?:\d+|[a-zA-Z])[.)]|[•\-–])\s+/g, "$1\n$2 ");
 
   return isi;
 }
+
