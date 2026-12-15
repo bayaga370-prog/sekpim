@@ -150,11 +150,22 @@ export async function buatPdf(data: DataSurat): Promise<Buffer> {
   const mmKePt = 2.834645669;
   const lineGap = Math.max(0, (format.lineSpacing - 1) * format.fontSize * 1.2);
   doc.font(fontPdf(format)).fontSize(format.fontSize).fillColor("#1c1a16");
-  const paragrafDipisah = data.paragraf.flatMap((isi) => isi.split("\n").map((baris) => baris.trim()).filter(Boolean));
-  for (const paragraf of paragrafSiap(paragrafDipisah, format)) {
-    doc.text(paragraf, kiri, doc.y, {
-      width: lebarIsi,
-      align: "justify",
+  const barisMentah = data.paragraf.flatMap((isi) =>
+    isi.split("\n").filter((baris) => baris.trim().length > 0),
+  );
+  const labelRincian = /^(Hari|Tanggal|Waktu|Pukul|Tempat|Lokasi|Acara|Kegiatan|Agenda|Kepada|di tempat)\b/i;
+  const poinDaftar = /^(\d+(?:\.\d+)*[.)]|[a-zA-Z][.)]|[ivxlcdmIVXLCDM]+[.)]|[-•*▪◦●–—])\s+/;
+  for (const baris of paragrafSiap(barisMentah, format)) {
+    const spasiAwal = baris.length - baris.trimStart().length;
+    const indentPt = spasiAwal * 7;
+    const teksBaris = baris.slice(spasiAwal);
+    const align: "left" | "justify" =
+      teksBaris.length < 75 || labelRincian.test(teksBaris) || poinDaftar.test(teksBaris)
+        ? "left"
+        : "justify";
+    doc.text(teksBaris, kiri + indentPt, doc.y, {
+      width: lebarIsi - indentPt,
+      align,
       lineGap,
       paragraphGap: format.paragraphSpacing,
       underline: format.underline,
@@ -163,44 +174,33 @@ export async function buatPdf(data: DataSurat): Promise<Buffer> {
 
   // --- Tanda tangan ---
   const lebarTtd = 230;
-  let yTtd = doc.y + 18;
-  if (yTtd > ukuran.tinggi - margin.bottom - 190) {
-    doc.addPage();
-    yTtd = doc.y;
-  }
   const xTtd = kanan - lebarTtd;
 
   if (data.pejabat) {
     const stempel = await gambarDari(data.pejabat.stempelPath);
     const ttd = await gambarDari(data.pejabat.ttdPath);
 
+    let yTtd = doc.y + 18;
+    if (yTtd > ukuran.tinggi - margin.bottom - 150) {
+      doc.addPage();
+      yTtd = margin.top;
+    }
+
     doc.font("Helvetica").fontSize(11).fillColor("#1c1a16");
-    // Baris nama (cetak tebal & garis bawah) rata tengah di bawah
-    const lebarNama = doc.widthOfString(data.pejabat.nama, { width: lebarTtd });
-    doc.text(data.pejabat.nama, xTtd + (lebarTtd - lebarNama) / 2, yTtd, {
-      width: lebarTtd,
-      align: "center",
-      underline: true,
-    });
-    yTtd = doc.y + 18;
 
-    // Baris NBM nomor induk rata tengah di bawah nama
-    const teksNBM = "NBM. : " + data.pejabat.nomorInduk;
-    const lebarNBM = doc.widthOfString(teksNBM, { width: lebarTtd });
-    doc.text(teksNBM, xTtd + (lebarTtd - lebarNBM) / 2, yTtd, {
+    // 1) Jabatan rata tengah di atas area tanda tangan
+    doc.text(data.pejabat.jabatan, xTtd, yTtd, {
       width: lebarTtd,
       align: "center",
     });
-    yTtd = doc.y + 24;
+    const yArea = doc.y + 6;
 
-    // Spasi kosong 3-4 baris untuk area TTD & Stempel
-    yTtd = doc.y + 40;
-
+    // 2) Stempel dan tanda tangan dengan offset masing-masing
     if (stempel) {
       try {
         doc.save();
-        doc.opacity(0.9);
-        doc.image(stempel, xTtd - 46 + format.stempelX * mmKePt, yTtd + 6 + format.stempelY * mmKePt, { fit: [96, 96] });
+        doc.opacity(0.85);
+        doc.image(stempel, xTtd - 46 + format.stempelX * mmKePt, yArea + format.stempelY * mmKePt, { fit: [96, 96] });
         doc.restore();
       } catch {
         /* stempel tidak terbaca */
@@ -208,15 +208,25 @@ export async function buatPdf(data: DataSurat): Promise<Buffer> {
     }
     if (ttd) {
       try {
-        doc.image(ttd, xTtd + 24 + format.ttdX * mmKePt, yTtd + 4 + format.ttdY * mmKePt, { fit: [140, 62] });
+        doc.image(ttd, xTtd + 24 + format.ttdX * mmKePt, yArea + format.ttdY * mmKePt, { fit: [140, 62] });
       } catch {
         /* tanda tangan tidak terbaca */
       }
     }
 
-    // Jabatan rata tengah di bawah stempel/ttd
-    const lebarJabatan = doc.widthOfString(data.pejabat.jabatan, { width: lebarTtd });
-    doc.text(data.pejabat.jabatan, xTtd + (lebarTtd - lebarJabatan) / 2, doc.y, {
+    // 3) Nama pejabat rata tengah di bawah area TTD
+    const yNama = yArea + 72;
+    doc.font("Helvetica-Bold").fontSize(11).fillColor("#1c1a16");
+    doc.text(data.pejabat.nama, xTtd, yNama, {
+      width: lebarTtd,
+      align: "center",
+      underline: true,
+    });
+
+    // 4) Nomor induk rata tengah di bawah nama
+    const yNBM = doc.y + 4;
+    doc.font("Helvetica").fontSize(11);
+    doc.text("NBM. : " + (data.pejabat.nomorInduk ?? ""), xTtd, yNBM, {
       width: lebarTtd,
       align: "center",
     });

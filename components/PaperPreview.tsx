@@ -63,6 +63,12 @@ export function PaperPreview({
 }) {
   const f = format ?? FORMAT_DEFAULT;
   const mediaRef = useRef<HTMLDivElement>(null);
+  const paperRef = useRef<HTMLElement>(null);
+  const [totalHalaman, setTotalHalaman] = useState(1);
+  const tinggiHalamanMm = kertas === "F4" ? 330 : 297;
+  const lebarKertasMm = kertas === "F4" ? 215 : 210;
+  const pxPerMm = 3.7795;
+  const tinggiHalamanPx = tinggiHalamanMm * pxPerMm;
   const [drag, setDrag] = useState<{
     target: "ttd" | "stempel";
     startX: number;
@@ -70,6 +76,25 @@ export function PaperPreview({
     baseX: number;
     baseY: number;
   } | null>(null);
+
+  useEffect(() => {
+    const paper = paperRef.current;
+    if (!paper) return;
+
+    const hitungHalaman = () => {
+      const jumlah = Math.max(1, Math.ceil(paper.scrollHeight / tinggiHalamanPx));
+      setTotalHalaman((sebelumnya) => (sebelumnya === jumlah ? sebelumnya : jumlah));
+    };
+
+    hitungHalaman();
+    const observer = new ResizeObserver(hitungHalaman);
+    observer.observe(paper);
+    window.addEventListener("resize", hitungHalaman);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", hitungHalaman);
+    };
+  }, [tinggiHalamanPx]);
 
   useEffect(() => {
     if (!drag) return;
@@ -108,7 +133,37 @@ export function PaperPreview({
 
   return (
     <div className="paper-holder">
-      <article className={`paper ${kertas === "F4" ? "f4" : ""}`} aria-label="Pratinjau surat">
+      {totalHalaman > 1 ? (
+        <div style={{ display: "flex", justifyContent: "center", marginBottom: 8 }}>
+          <span
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              padding: "4px 12px",
+              borderRadius: 999,
+              background: "#342C76",
+              color: "#ffffff",
+              fontSize: 12,
+              fontWeight: 600,
+              lineHeight: 1.4,
+            }}
+          >
+            {totalHalaman} halaman
+          </span>
+        </div>
+      ) : null}
+      <div style={{ position: "relative", width: `${lebarKertasMm}mm`, margin: "0 auto" }}>
+      <article
+        ref={paperRef}
+        className={`paper ${kertas === "F4" ? "f4" : ""}`}
+        aria-label="Pratinjau surat"
+        style={{
+          position: "relative",
+          width: "100%",
+          height: "auto",
+          minHeight: `${tinggiHalamanMm}mm`,
+        }}
+      >
         {draft ? <span className="paper-draft">DRAF</span> : null}
         <div className="letter-container">
         <div className="paper-kop">
@@ -164,17 +219,17 @@ export function PaperPreview({
           <div>di tempat</div>
         </div>
 
-        <div className="paper-body" style={{...gayaBadan(f), whiteSpace: "pre-line"}}>
-          {paragraf.length === 0 ? <p style={gayaParagraf(f)}>Badan surat akan tampil di sini.</p> : null}
+        <div className="paper-body" style={{...gayaBadan(f), whiteSpace: "pre-wrap"}}>
+          {paragraf.length === 0 ? <p style={{...gayaParagraf(f), whiteSpace: "pre-wrap"}}>Badan surat akan tampil di sini.</p> : null}
           {paragrafSiap(paragraf, f).map((isi, index) => (
-            <p key={index} style={{...gayaParagraf(f), whiteSpace: "pre-line"}}>
+            <p key={index} style={{...gayaParagraf(f), whiteSpace: "pre-wrap"}}>
               {isi}
             </p>
           ))}
         </div>
 
         {pejabat ? (
-          <div className="paper-sign" style={{ textAlign: "center" }}>
+          <div className="paper-sign" style={{ textAlign: "center", breakInside: "avoid" }}>
             <div>{pejabat.jabatan}</div>
             <div
               ref={mediaRef}
@@ -221,7 +276,7 @@ export function PaperPreview({
                     width: "50mm",
                     height: "auto",
                     zIndex: 2,
-                    transform: `translate(${f.ttdX}mm, ${f.stempelY}mm)`,
+                    transform: `translate(${f.ttdX}mm, ${f.ttdY}mm)`,
                     cursor: draggable ? "grab" : "default",
                     touchAction: "none",
                     userSelect: "none",
@@ -244,6 +299,60 @@ export function PaperPreview({
         ) : null}
         </div>
       </article>
+      {totalHalaman > 1 ? (
+        <div
+          aria-hidden="true"
+          style={{ position: "absolute", inset: 0, pointerEvents: "none", zIndex: 5 }}
+        >
+          {Array.from({ length: totalHalaman - 1 }, (_, index) => {
+            const halamanKe = index + 1;
+            return (
+              <div
+                key={halamanKe}
+                style={{
+                  position: "absolute",
+                  left: 0,
+                  right: 0,
+                  top: halamanKe * tinggiHalamanPx,
+                  borderTop: "2px dashed #b42318",
+                }}
+              >
+                <span
+                  style={{
+                    position: "absolute",
+                    left: 8,
+                    top: -18,
+                    fontSize: 10,
+                    fontWeight: 600,
+                    color: "#b42318",
+                    background: "#ffffff",
+                    padding: "1px 4px",
+                    lineHeight: 1.4,
+                  }}
+                >
+                  ▲ Akhir Halaman {halamanKe}
+                </span>
+                <span
+                  style={{
+                    position: "absolute",
+                    right: 8,
+                    top: 4,
+                    fontSize: 10,
+                    fontWeight: 600,
+                    color: "#b42318",
+                    background: "#ffffff",
+                    padding: "1px 4px",
+                    lineHeight: 1.4,
+                  }}
+                >
+                  ▼ Awal Halaman {halamanKe + 1}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      ) : null}
+      </div>
     </div>
   );
 }

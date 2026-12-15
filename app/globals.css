@@ -1042,16 +1042,6 @@ form .btn,
 
 /* ---------- Paper preview ---------- */
 
-.paper-fit .paper {
-  zoom: 0.82;
-}
-
-@media (min-width: 1560px) {
-  .paper-fit .paper {
-    zoom: 0.9;
-  }
-}
-
 .paper-scroll {
   background: var(--paper-deep);
   border: 1px solid var(--line);
