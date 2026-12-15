@@ -66,6 +66,7 @@ export function PaperPreview({
   const paperRef = useRef<HTMLElement>(null);
   const signRef = useRef<HTMLDivElement>(null);
   const [totalHalaman, setTotalHalaman] = useState(1);
+  const [posisiBatas, setPosisiBatas] = useState<number[]>([]);
   const [tambahanTtd, setTambahanTtd] = useState(0);
   const tinggiHalamanMm = kertas === "F4" ? 330 : 297;
   const lebarKertasMm = kertas === "F4" ? 215 : 210;
@@ -97,6 +98,73 @@ export function PaperPreview({
       window.removeEventListener("resize", hitungHalaman);
     };
   }, [tinggiHalamanPx]);
+
+  useEffect(() => {
+    const paper = paperRef.current;
+    if (!paper) return;
+
+    const hitungBatas = () => {
+      const jumlahHalaman = Math.max(1, Math.ceil(paper.scrollHeight / tinggiHalamanPx));
+      if (jumlahHalaman <= 1) {
+        setPosisiBatas((sebelumnya) => (sebelumnya.length === 0 ? sebelumnya : []));
+        return;
+      }
+
+      const paperRect = paper.getBoundingClientRect();
+      const garisTeks: { top: number; bottom: number }[] = [];
+      const walker = document.createTreeWalker(paper, NodeFilter.SHOW_TEXT);
+      let node: Node | null;
+      while ((node = walker.nextNode())) {
+        if (!node.textContent?.trim()) continue;
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        for (const rect of Array.from(range.getClientRects())) {
+          if (rect.width <= 0 || rect.height <= 0) continue;
+          const top = rect.top - paperRect.top;
+          const bottom = rect.bottom - paperRect.top;
+          if (bottom <= 0 || top >= paper.scrollHeight) continue;
+          garisTeks.push({ top, bottom });
+        }
+      }
+
+      const posisi: number[] = [];
+      for (let halamanKe = 1; halamanKe < jumlahHalaman; halamanKe++) {
+        const alami = halamanKe * tinggiHalamanPx;
+        const kena = garisTeks.filter((baris) => baris.top < alami && baris.bottom > alami);
+        if (kena.length === 0) {
+          posisi.push(alami);
+          continue;
+        }
+        const atasKena = Math.min(...kena.map((baris) => baris.top));
+        let bawahSebelumnya = -Infinity;
+        for (const baris of garisTeks) {
+          if (baris.bottom <= atasKena + 0.5 && baris.bottom > bawahSebelumnya) {
+            bawahSebelumnya = baris.bottom;
+          }
+        }
+        posisi.push(
+          Number.isFinite(bawahSebelumnya)
+            ? (bawahSebelumnya + atasKena) / 2
+            : Math.max(0, atasKena - 1),
+        );
+      }
+
+      setPosisiBatas((sebelumnya) =>
+        sebelumnya.length === posisi.length && sebelumnya.every((nilai, i) => Math.abs(nilai - posisi[i]) < 0.5)
+          ? sebelumnya
+          : posisi,
+      );
+    };
+
+    hitungBatas();
+    const observer = new ResizeObserver(hitungBatas);
+    observer.observe(paper);
+    window.addEventListener("resize", hitungBatas);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", hitungBatas);
+    };
+  }, [tinggiHalamanPx, totalHalaman, tambahanTtd]);
 
   useEffect(() => {
     const paper = paperRef.current;
@@ -350,21 +418,20 @@ export function PaperPreview({
                   position: "absolute",
                   left: 0,
                   right: 0,
-                  top: halamanKe * tinggiHalamanPx,
+                  top: posisiBatas[index] ?? halamanKe * tinggiHalamanPx,
                   borderTop: "2px dashed #b42318",
                 }}
               >
                 <span
                   style={{
                     position: "absolute",
-                    left: 8,
-                    top: -18,
-                    fontSize: 10,
+                    left: 4,
+                    top: -22,
+                    width: 58,
+                    fontSize: 8,
                     fontWeight: 600,
                     color: "#b42318",
-                    background: "#ffffff",
-                    padding: "1px 4px",
-                    lineHeight: 1.4,
+                    lineHeight: 1.2,
                   }}
                 >
                   ▲ Akhir Halaman {halamanKe}
@@ -372,14 +439,14 @@ export function PaperPreview({
                 <span
                   style={{
                     position: "absolute",
-                    right: 8,
+                    right: 4,
                     top: 4,
-                    fontSize: 10,
+                    width: 58,
+                    fontSize: 8,
                     fontWeight: 600,
                     color: "#b42318",
-                    background: "#ffffff",
-                    padding: "1px 4px",
-                    lineHeight: 1.4,
+                    lineHeight: 1.2,
+                    textAlign: "right",
                   }}
                 >
                   ▼ Awal Halaman {halamanKe + 1}
