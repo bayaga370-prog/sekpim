@@ -64,7 +64,9 @@ export function PaperPreview({
   const f = format ?? FORMAT_DEFAULT;
   const mediaRef = useRef<HTMLDivElement>(null);
   const paperRef = useRef<HTMLElement>(null);
+  const signRef = useRef<HTMLDivElement>(null);
   const [totalHalaman, setTotalHalaman] = useState(1);
+  const [tambahanTtd, setTambahanTtd] = useState(0);
   const tinggiHalamanMm = kertas === "F4" ? 330 : 297;
   const lebarKertasMm = kertas === "F4" ? 215 : 210;
   const pxPerMm = 3.7795;
@@ -95,6 +97,37 @@ export function PaperPreview({
       window.removeEventListener("resize", hitungHalaman);
     };
   }, [tinggiHalamanPx]);
+
+  useEffect(() => {
+    const paper = paperRef.current;
+    if (!paper) return;
+
+    const sesuaikanTandaTangan = () => {
+      const sign = signRef.current;
+      if (!sign) {
+        setTambahanTtd((sebelumnya) => (sebelumnya === 0 ? sebelumnya : 0));
+        return;
+      }
+      const paperRect = paper.getBoundingClientRect();
+      const signRect = sign.getBoundingClientRect();
+      const dasarAtas = signRect.top - paperRect.top - tambahanTtd;
+      const batasHalaman = (Math.floor(dasarAtas / tinggiHalamanPx) + 1) * tinggiHalamanPx;
+      let tambahan = 0;
+      if (dasarAtas + signRect.height > batasHalaman) {
+        tambahan = Math.max(0, batasHalaman + 16 * pxPerMm - dasarAtas);
+      }
+      setTambahanTtd((sebelumnya) => (Math.abs(sebelumnya - tambahan) < 0.5 ? sebelumnya : tambahan));
+    };
+
+    sesuaikanTandaTangan();
+    const observer = new ResizeObserver(sesuaikanTandaTangan);
+    observer.observe(paper);
+    window.addEventListener("resize", sesuaikanTandaTangan);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", sesuaikanTandaTangan);
+    };
+  }, [tinggiHalamanPx, tambahanTtd, pxPerMm]);
 
   useEffect(() => {
     if (!drag) return;
@@ -229,7 +262,11 @@ export function PaperPreview({
         </div>
 
         {pejabat ? (
-          <div className="paper-sign" style={{ textAlign: "center", breakInside: "avoid" }}>
+          <div
+            ref={signRef}
+            className="paper-sign"
+            style={{ textAlign: "center", breakInside: "avoid", marginTop: `calc(6mm + ${tambahanTtd}px)` }}
+          >
             <div>{pejabat.jabatan}</div>
             <div
               ref={mediaRef}
