@@ -18,7 +18,7 @@ export default async function DetailSurat({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ terbit?: string; simpan?: string; galat?: string }>;
+  searchParams: Promise<{ terbit?: string; simpan?: string; galat?: string; kertas?: string }>;
 }) {
   const [{ id }, query] = await Promise.all([params, searchParams]);
   const nomorId = Number(id);
@@ -37,6 +37,7 @@ export default async function DetailSurat({
     db.arsipSuratMasuk.findFirst({ where: { balasanSuratKeluarId: arsip.id } }),
   ]);
   const pejabat = arsip.ttd ?? arsip.jenis.ttd;
+  const kertas: "A4" | "F4" = query.kertas === "F4" ? "F4" : "A4";
 
   return (
     <>
@@ -110,6 +111,7 @@ export default async function DetailSurat({
                 perihal={arsip.perihal}
                 tujuan={arsip.tujuan.split("\n").map((t) => t.trim()).filter(Boolean)}
                 paragraf={paragrafDari(arsip.isiPlain)}
+                kertas={kertas}
                 format={bacaFormatJson(arsip.formatJson)}
               />
             </div>

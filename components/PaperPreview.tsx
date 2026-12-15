@@ -225,7 +225,7 @@ export function PaperPreview({
               <td style={{ width: "85px", padding: "2px 0", verticalAlign: "top" }}>Nomor</td>
               <td style={{ width: "15px", padding: "2px 0", textAlign: "center", verticalAlign: "top" }}>:</td>
               <td style={{ width: "auto", padding: "2px 0", verticalAlign: "top" }}>{nomor || "____/____/____"}</td>
-              <td style={{ width: "auto", padding: "2px 0", textAlign: "right", verticalAlign: "top" }}>{kota}, {formatTanggal(tanggal)}</td>
+              <td style={{ width: "auto", padding: "2px 0", textAlign: "right", verticalAlign: "top", whiteSpace: "nowrap" }}>{kota}, {formatTanggal(tanggal)}</td>
             </tr>
             <tr>
               <td style={{ width: "85px", padding: "2px 0", verticalAlign: "top" }}>Lampiran</td>
@@ -271,7 +271,7 @@ export function PaperPreview({
             <div
               ref={mediaRef}
               className="paper-sign-media"
-              style={{ position: "relative", height: "26mm", marginTop: "4mm", width: "100%", marginLeft: "auto", marginRight: "auto" }}
+              style={{ position: "relative", height: "42mm", marginTop: "4mm", width: "100%", marginLeft: "auto", marginRight: "auto" }}
             >
               {pejabat.stempelPath ? (
                 // eslint-disable-next-line @next/next/no-img-element

@@ -113,14 +113,14 @@ export async function buatPdf(data: DataSurat): Promise<Buffer> {
   }
 
   // --- Tanggal di baris pertama tabel metadata ---
-  const lebarTanggal = 120;
   const tandatanganLabel = "Nomor";
   doc.font("Helvetica").fontSize(11).fillColor("#1c1a16");
+  const teksTanggal = data.kota + ", " + formatTanggal(data.tanggal);
+  const lebarTanggal = Math.max(120, Math.ceil(doc.widthOfString(teksTanggal)) + 8);
   // Baris 1: Nomor (kiri), titik dua (center), isi nomor (left), Tanggal (right)
   doc.text(tandatanganLabel, kiri, y, { width: 63.75, continued: false });
   doc.text(":", kiri + 63.75, y, { width: 11.25, align: "center" });
   doc.text(data.nomor || "____/____/____", kiri + 63.75 + 11.25, y, { width: lebarIsi - 63.75 - 11.25, align: "left" });
-  const teksTanggal = data.kota + ", " + formatTanggal(data.tanggal);
   doc.text(teksTanggal, kiri + lebarIsi - lebarTanggal, y, { width: lebarTanggal, align: "right" });
   y = doc.y + 12;
 
@@ -215,7 +215,7 @@ export async function buatPdf(data: DataSurat): Promise<Buffer> {
     }
 
     // 3) Nama pejabat rata tengah di bawah area TTD
-    const yNama = yArea + 72;
+    const yNama = yArea + 100;
     doc.font("Helvetica-Bold").fontSize(11).fillColor("#1c1a16");
     doc.text(data.pejabat.nama, xTtd, yNama, {
       width: lebarTtd,
