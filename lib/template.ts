@@ -95,30 +95,60 @@ export function paragrafDari(teks: string): string[] {
     .split(/\n\s*\n/)
     .map((p) => p.trim())
     .filter(Boolean);
-  // Salam penutup dicetak oleh blok tanda tangan, jangan diulang di badan surat.
   while (hasil.length > 0 && /^hormat kami[,.]?$/i.test(hasil[hasil.length - 1])) hasil.pop();
   return hasil;
 }
 
-/** Ambil hanya badan surat dari teks PDF lengkap, dengan mengangkat Kop di atas dan menonaktifkan Blok TTD di bawah. */
+/** Ambil hanya badan surat dari teks PDF lengkap, dengan memotong Kop/Metadata di atas dan Blok TTD di bawah. */
 export function ambilBadanSurat(teksLengkap: string): string {
-  // Pindah menjadi array baris
-  const baris = teksLengkap.split(/\n+/);
-  // Temukan baris awal: lewati baris yang mengandung identitas Kop (instansi/unit)
+  const baris = teksLengkap.replace(/\r\n?/g, "\n").split("\n");
   let mulai = 0;
-  while (mulai < baris.length && !/^(?:SEKRETARIAT|SEKPIM|Instansi|Unit|hormat kami)/i.test(baris[mulai])) {
-    mulai += 1;
+
+  for (let i = 0; i < baris.length; i++) {
+    const b = baris[i].trim();
+    if (/^(perihal|hal)\s*:/i.test(b)) {
+      mulai = i + 1;
+      break;
+    }
+    if (/^(kepada\s+yth|yth\.|dengan\s+hormat|assalamu)/i.test(b)) {
+      mulai = i;
+      break;
+    }
   }
-  // Dari baris setelah Kop, cari baris isi sampai sebelum blok TTD
-  let isiMulai = mulai + 1;
-  while (isiMulai < baris.length && !/^(?:SEKRETARIAT|SEKPIM|Instansi|Unit|hormat kami)/i.test(baris[isiMulai])) {
-    isiMulai += 1;
+
+  let akhir = baris.length;
+  for (let i = mulai; i < baris.length; i++) {
+    const b = baris[i].trim();
+    if (/^(hormat\s+kami|wassalamu|mengetahui)[,.]?$/i.test(b)) {
+      akhir = i;
+      break;
+    }
+    if (/^(ambokembang|pekalongan|kedungwuni),\s*\d{1,2}\s+[a-z]+\s+\d{4}$/i.test(b) && i > mulai + 2) {
+      akhir = i;
+      break;
+    }
   }
-  // Ambil dari baris setelah Kop hingga sebelum blok TTD
-  let akhir = baris.length - 1;
-  while (akhir > isiMulai && /^hormat kami|^ttd|^tanda tangan|^stempel/i.test(baris[akhir])) {
-    akhir -= 1;
-  }
-  // Kembalikan teks gabungan
-  return baris.slice(isiMulai, akhir + 1).join("\n");
+
+  let isi = baris
+    .slice(mulai, akhir)
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+
+  // 1. Pisahkan Kepada Yth., nama tujuan, dan "di Tempat" ke baris masing-masing
+  isi = isi
+    .replace(/^(Kepada Yth\.)\s*(?!\n)/im, "$1\n")
+    .replace(/\s+(di Tempat|di\s+[A-Z][a-zA-Z\s]+)$/gm, "\n$1");
+
+  // 2. Pisahkan label rincian kegiatan (Hari/Tanggal, Waktu, Tempat, Acara, dll.) ke baris baru
+  isi = isi.replace(
+    /([^\n])\s*(Hari\s*\/?\s*Tanggal|Hari|Tanggal|Waktu|Pukul|Tempat|Lokasi|Acara|Kegiatan|Agenda)\s*:/gi,
+    "$1\n$2:"
+  );
+
+  // 3. Pisahkan item numbering / bullet / sub-poin yang menempel dalam satu baris ke baris baru
+  isi = isi.replace(/([.:;])\s*((?:\d+|[a-zA-Z])[.)]|[•\-–])\s+/g, "$1\n$2 ");
+
+  return isi;
 }
+
