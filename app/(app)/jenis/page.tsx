@@ -7,6 +7,7 @@ import { Empty } from "@/components/Empty";
 import { formatTanggalPendek } from "@/lib/format";
 import { ekstrakVariabel } from "@/lib/template";
 import { simpanJenisSurat, tambahJenisSurat } from "@/lib/actions";
+import { wajibMasuk } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -15,6 +16,7 @@ export default async function JenisPage({
 }: {
   searchParams: Promise<{ simpan?: string; galat?: string }>;
 }) {
+  await wajibMasuk(["ADMIN"]);
   const params = await searchParams;
   const [jenis, kops, ttids, jumlah] = await Promise.all([
     db.masterJenisSurat.findMany({
@@ -44,7 +46,7 @@ export default async function JenisPage({
 
       <div className="content">
         {params.simpan ? <Notice tone="ok">Perubahan jenis surat disimpan.</Notice> : null}
-        {params.galat ? <Notice tone="seal">{decodeURIComponent(params.galat)}</Notice> : null}
+        {params.galat ? <Notice tone="seal">{params.galat.slice(0, 300)}</Notice> : null}
 
         <Notice tone="info">
           <strong>Rolling base.</strong> Saat surat terbit, teks badan surat itu menimpa acuan jenisnya. Nilai

@@ -18,6 +18,7 @@ export default async function LayoutAplikasi({ children }: { children: React.Rea
         telepon={situs.telepon}
         logoPath={situs.logoPath}
         pengguna={pengguna.nama}
+        peran={pengguna.peran}
       />
       <div className="main">{children}</div>
     </div>

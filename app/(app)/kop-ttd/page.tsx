@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { PageHeader } from "@/components/PageHeader";
 import { Notice } from "@/components/Notice";
 import { simpanKop, simpanTtd } from "@/lib/actions";
+import { wajibMasuk } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -11,6 +12,7 @@ export default async function KopTtdPage({
 }: {
   searchParams: Promise<{ simpan?: string; galat?: string }>;
 }) {
+  await wajibMasuk(["ADMIN"]);
   const params = await searchParams;
   const [kops, ttids] = await Promise.all([
     db.masterKop.findMany({ orderBy: { id: "asc" } }),
@@ -29,7 +31,7 @@ export default async function KopTtdPage({
       <div className="content">
         {params.simpan === "kop" ? <Notice tone="ok">Kop surat disimpan.</Notice> : null}
         {params.simpan === "ttd" ? <Notice tone="ok">Data penandatangan disimpan.</Notice> : null}
-        {params.galat ? <Notice tone="seal">{decodeURIComponent(params.galat)}</Notice> : null}
+        {params.galat ? <Notice tone="seal">{params.galat.slice(0, 300)}</Notice> : null}
 
         <section className="panel">
           <div className="panel-head">

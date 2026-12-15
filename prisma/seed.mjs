@@ -4,7 +4,10 @@ import { randomBytes, scryptSync } from "node:crypto";
 const db = new PrismaClient();
 
 const ADMIN_USERNAME = (process.env.ADMIN_USERNAME ?? "admin").toLowerCase();
-const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD ?? "Sekpim#2026";
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
+if (!ADMIN_PASSWORD || ADMIN_PASSWORD.length < 12) {
+  throw new Error("ADMIN_PASSWORD wajib diisi minimal 12 karakter sebelum menjalankan seed.");
+}
 
 /** Hash scrypt, format sama dengan lib/auth.ts. */
 function hashPassword(password) {
@@ -672,6 +675,7 @@ async function main() {
       username: ADMIN_USERNAME,
       nama: process.env.ADMIN_NAME ?? "Administrator Sekretariat",
       passwordHash: hashPassword(ADMIN_PASSWORD),
+      peran: "ADMIN",
     },
   });
 
@@ -691,7 +695,7 @@ async function main() {
   const jumlahMasuk = await db.arsipSuratMasuk.count();
   console.log(`Seed selesai: ${jumlahKeluar} surat keluar, ${jumlahMasuk} surat masuk.`);
   console.log(`Bulan berjalan: ${BULAN[sekarang.getMonth()]} ${sekarang.getFullYear()}`);
-  console.log(`Akun masuk: ${ADMIN_USERNAME} (kata sandi dari ADMIN_PASSWORD atau bawaan seed).`);
+  console.log(`Akun masuk: ${ADMIN_USERNAME} (kata sandi dari ADMIN_PASSWORD).`);
 }
 
 main()

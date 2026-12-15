@@ -15,6 +15,7 @@ model Pengguna {
   username     String         @unique
   nama         String
   passwordHash String
+  peran        String         @default("ADMIN")
   createdAt    DateTime       @default(now())
   sesi         Sesi[]
   percobaan    LoginAttempt[]

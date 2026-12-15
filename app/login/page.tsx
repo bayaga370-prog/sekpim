@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import { LockKeyhole, ShieldCheck } from "lucide-react";
 import { masuk } from "@/lib/actions";
 import { ambilPengaturan } from "@/lib/pengaturan";
+import { penggunaSekarang } from "@/lib/auth";
+import { tujuanRedirectAman } from "@/lib/security";
 
 export const dynamic = "force-dynamic";
 
@@ -15,7 +18,9 @@ export default async function LoginPage({
 }: {
   searchParams: Promise<{ galat?: string; lanjut?: string }>;
 }) {
-  const [params, situs] = await Promise.all([searchParams, ambilPengaturan()]);
+  const [params, situs, pengguna] = await Promise.all([searchParams, ambilPengaturan(), penggunaSekarang()]);
+  if (pengguna) redirect("/");
+  const lanjut = tujuanRedirectAman(params.lanjut ?? "/");
 
   return (
     <main className="auth">
@@ -66,10 +71,10 @@ export default async function LoginPage({
         <div className="auth-card">
           <h2 className="auth-card-title">Masuk ke ruang kerja</h2>
 
-          {params.galat ? <div className="notice" data-tone="seal">{decodeURIComponent(params.galat)}</div> : null}
+          {params.galat ? <div className="notice" data-tone="seal">{params.galat.slice(0, 300)}</div> : null}
 
           <form action={masuk} className="stack-sm">
-            <input type="hidden" name="lanjut" value={params.lanjut ?? "/"} />
+            <input type="hidden" name="lanjut" value={lanjut} />
             <div className="field">
               <label className="label" htmlFor="username">
                 Nama pengguna

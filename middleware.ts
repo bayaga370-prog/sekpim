@@ -1,16 +1,18 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { ambilIpKlien, tujuanRedirectAman } from "@/lib/security";
 
 /**
- * Dua lapis pertahanan ringan:
+ * Lapisan pertahanan ringan di Edge:
  * 1. Batas laju per IP (token bucket) untuk meredam banjir permintaan.
- * 2. Header keamanan untuk semua respons.
- * Penyimpanan di memori proses; sesi dan percobaan login tetap dicatat di database.
+ * 2. Header keamanan + CSP nonce untuk semua respons.
+ * 3. Pemeriksaan awal cookie sesi; validasi sesi penuh tetap di server/DB.
  */
 
 const KAPASITAS = 240;
 const ISI_ULANG_PER_DETIK = 4;
 const ember = new Map<string, { token: number; waktu: number }>();
 const MAKS_ENTRI = 20_000;
+const PRODUKSI = process.env.NODE_ENV === "production";
 
 function bolehLewat(ip: string): boolean {
   const sekarang = Date.now();
@@ -28,20 +30,47 @@ function bolehLewat(ip: string): boolean {
   return sisa >= 0;
 }
 
-function headerAman(respons: NextResponse): NextResponse {
+function buatCsp(nonce: string): string {
+  const scriptSrc = PRODUKSI
+    ? `'self' 'nonce-${nonce}' 'strict-dynamic'`
+    : "'self' 'unsafe-eval' 'unsafe-inline'";
+  return [
+    "default-src 'self'",
+    `script-src ${scriptSrc}`,
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob:",
+    "font-src 'self' data:",
+    PRODUKSI ? "connect-src 'self'" : "connect-src 'self' ws: wss:",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+    PRODUKSI ? "upgrade-insecure-requests" : "",
+  ]
+    .filter(Boolean)
+    .join("; ");
+}
+
+function headerAman(respons: NextResponse, csp: string): NextResponse {
+  respons.headers.set("Content-Security-Policy", csp);
   respons.headers.set("X-Content-Type-Options", "nosniff");
-  respons.headers.set("X-Frame-Options", "SAMEORIGIN");
+  respons.headers.set("X-Frame-Options", "DENY");
   respons.headers.set("Referrer-Policy", "same-origin");
   respons.headers.set("X-Permitted-Cross-Domain-Policies", "none");
-  respons.headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+  respons.headers.set("X-DNS-Prefetch-Control", "off");
+  respons.headers.set("Cross-Origin-Opener-Policy", "same-origin");
+  respons.headers.set("Cross-Origin-Resource-Policy", "same-origin");
+  respons.headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=()");
+  if (PRODUKSI) {
+    respons.headers.set("Strict-Transport-Security", "max-age=63072000; includeSubDomains");
+  }
   return respons;
 }
 
 export function middleware(request: NextRequest) {
-  const ip =
-    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ??
-    request.headers.get("x-real-ip") ??
-    "lokal";
+  const nonce = crypto.randomUUID().replaceAll("-", "");
+  const csp = buatCsp(nonce);
+  const ip = ambilIpKlien(request.headers);
 
   if (!bolehLewat(ip)) {
     return headerAman(
@@ -49,28 +78,37 @@ export function middleware(request: NextRequest) {
         status: 429,
         headers: { "Retry-After": "10", "Content-Type": "text/plain; charset=utf-8" },
       }),
+      csp,
     );
   }
 
   const { pathname } = request.nextUrl;
-  const publik = pathname === "/login" || pathname.startsWith("/api/") || pathname.startsWith("/_next");
   const punyaSesi = request.cookies.has("sekpim_sesi");
+  const api = pathname.startsWith("/api/");
 
-  if (!publik && !punyaSesi) {
+  if (api && !punyaSesi) {
+    return headerAman(
+      new NextResponse("Tidak diizinkan", {
+        status: 401,
+        headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" },
+      }),
+      csp,
+    );
+  }
+
+  const publik = pathname === "/login" || pathname.startsWith("/_next");
+  if (!api && !publik && !punyaSesi) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
-    url.search = pathname === "/" ? "" : `?lanjut=${encodeURIComponent(pathname)}`;
-    return headerAman(NextResponse.redirect(url));
+    url.search = pathname === "/" ? "" : `?lanjut=${encodeURIComponent(tujuanRedirectAman(pathname))}`;
+    return headerAman(NextResponse.redirect(url), csp);
   }
 
-  if (pathname === "/login" && punyaSesi) {
-    const url = request.nextUrl.clone();
-    url.pathname = "/";
-    url.search = "";
-    return headerAman(NextResponse.redirect(url));
-  }
-
-  return headerAman(NextResponse.next());
+  const requestHeaders = new Headers(request.headers);
+  requestHeaders.set("x-nonce", nonce);
+  requestHeaders.set("Content-Security-Policy", csp);
+  const respons = NextResponse.next({ request: { headers: requestHeaders } });
+  return headerAman(respons, csp);
 }
 
 export const config = {

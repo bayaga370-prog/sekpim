@@ -15,8 +15,10 @@ async function main() {
   if (!berkas) throw new Error("Path PDF tidak diberikan");
 
   const data = new Uint8Array(readFileSync(berkas));
-  const dokumen = await getDocument({ data, useSystemFonts: true }).promise;
-  const jumlah = Math.min(dokumen.numPages, MAKS_HALAMAN);
+  const tugas = getDocument({ data, useSystemFonts: true });
+  const dokumen = await tugas.promise;
+  const jumlahHalaman = dokumen.numPages;
+  const jumlah = Math.min(jumlahHalaman, MAKS_HALAMAN);
 
   const gambar = [];
   for (let i = 1; i <= jumlah; i += 1) {
@@ -42,9 +44,9 @@ async function main() {
     bagian.push(keluaran.text);
   }
   await worker.terminate();
-  await dokumen.destroy();
+  await tugas.destroy();
 
-  if (dokumen.numPages > MAKS_HALAMAN) {
+  if (jumlahHalaman > MAKS_HALAMAN) {
     bagian.push(`[OCR hanya membaca ${MAKS_HALAMAN} halaman pertama]`);
   }
 

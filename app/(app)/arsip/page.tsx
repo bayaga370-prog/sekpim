@@ -21,7 +21,7 @@ export default async function ArsipPage({
 }) {
   const params = await searchParams;
   const tab = params.tab === "masuk" ? "masuk" : "keluar";
-  const q = (params.q ?? "").trim();
+  const q = (params.q ?? "").trim().slice(0, 100);
 
   const [jumlahKeluar, jumlahMasuk, belumDibalas] = await Promise.all([
     db.arsipSuratKeluar.count(),

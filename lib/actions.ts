@@ -9,32 +9,39 @@ import { ekstrakTeksPdf } from "@/lib/extract";
 import { ambilBadanSurat } from "@/lib/template";
 import { bacaBerkas, simpanBerkas } from "@/lib/storage";
 import { detokenisasi, teksKeHtml } from "@/lib/template";
-import { AMBANG_KEYAKINAN, KOTA_SURAT, type Kertas } from "@/lib/config";
+import { AMBANG_KEYAKINAN, KOTA_SURAT, STATUS_MASUK, type Kertas } from "@/lib/config";
 import { ambilUrut, dataSuratDari, kodeInstansi, simpanPdfArsip, sinkronkanCounter } from "@/lib/surat";
 import { buatPdf } from "@/lib/pdf";
-import { bacaFormatJson, normalFormat } from "@/lib/formatSurat";
+import { bacaFormatJson } from "@/lib/formatSurat";
 import { periksaBanyakPdf, periksaBerkas } from "@/lib/upload";
 import { lupakanSinggahan } from "@/lib/pengaturan";
 import {
+  HASH_PALSU,
+  asalPermintaanSah,
   buatSesi,
   catatPercobaan,
   hapusSesi,
   ipDariHeader,
   terlaluBanyakPercobaan,
   verifikasiPassword,
+  wajibAksi,
 } from "@/lib/auth";
+import { idPositif, tujuanRedirectAman } from "@/lib/security";
 
-function teks(formData: FormData, key: string, fallback = ""): string {
+function teks(formData: FormData, key: string, fallback = "", maks = 500): string {
   const nilai = formData.get(key);
-  return typeof nilai === "string" && nilai.trim() ? nilai.trim() : fallback;
+  if (typeof nilai !== "string") return fallback;
+  const bersih = nilai.trim();
+  if (!bersih) return fallback;
+  return bersih.slice(0, maks);
 }
 
 function angka(formData: FormData, key: string): number | null {
-  const nilai = teks(formData, key);
-  if (!nilai || nilai === "0") return null;
-  const n = Number(nilai);
-  return Number.isFinite(n) ? n : null;
+  return idPositif(formData.get(key));
 }
+
+const PERAN_ADMIN = ["ADMIN"] as const;
+const PERAN_OPERASIONAL = ["ADMIN", "OPERATOR"] as const;
 
 function segarkanSemua() {
   revalidatePath("/", "layout");
@@ -45,20 +52,23 @@ function galatLogin(pesan: string): never {
 }
 
 export async function masuk(formData: FormData) {
-  const username = teks(formData, "username").toLowerCase().slice(0, 60);
-  const password = teks(formData, "password");
-  const lanjut = teks(formData, "lanjut", "/");
-  const tujuan = lanjut.startsWith("/") && !lanjut.startsWith("//") ? lanjut : "/";
+  if (!(await asalPermintaanSah())) {
+    galatLogin("Permintaan masuk tidak sah. Muat ulang halaman lalu coba lagi.");
+  }
+  const username = teks(formData, "username", "", 60).toLowerCase();
+  const password = teks(formData, "password", "", 200);
+  const tujuan = tujuanRedirectAman(teks(formData, "lanjut", "/", 500));
 
   const ip = await ipDariHeader();
-  if (await terlaluBanyakPercobaan(ip)) {
+  if (await terlaluBanyakPercobaan(ip, username)) {
     galatLogin("Terlalu banyak percobaan gagal. Tunggu 15 menit lalu coba lagi.");
   }
   if (!username || !password) galatLogin("Nama pengguna dan kata sandi wajib diisi.");
 
   // Query lewat Prisma selalu berparameter, jadi input tidak bisa jadi SQL.
   const pengguna = await db.pengguna.findUnique({ where: { username } });
-  const cocok = pengguna ? await verifikasiPassword(password, pengguna.passwordHash) : false;
+  // Selalu jalankan scrypt (dengan hash palsu bila akun tidak ada) agar waktu respons sama.
+  const cocok = await verifikasiPassword(password, pengguna?.passwordHash ?? HASH_PALSU);
 
   if (!pengguna || !cocok) {
     await catatPercobaan(ip, username, false, pengguna?.id);
@@ -73,15 +83,21 @@ export async function masuk(formData: FormData) {
 }
 
 export async function keluar() {
+  if (!(await asalPermintaanSah())) redirect("/login?galat=Permintaan+tidak+sah");
   await hapusSesi();
   redirect("/login");
 }
 
 export async function simpanPengaturan(formData: FormData) {
-  const namaSitus = teks(formData, "namaSitus");
-  const deskripsi = teks(formData, "deskripsi");
+  await wajibAksi(PERAN_ADMIN);
+  const namaSitus = teks(formData, "namaSitus", "", 80);
+  const deskripsi = teks(formData, "deskripsi", "", 300);
+  const email = teks(formData, "email", "", 120);
   if (!namaSitus || !deskripsi) {
     redirect("/pengaturan?galat=Nama+situs+dan+deskripsi+wajib+diisi");
+  }
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    redirect("/pengaturan?galat=Format+email+tidak+valid");
   }
 
   const logo = await periksaBerkas(formData.get("logo"), "gambar");
@@ -96,10 +112,10 @@ export async function simpanPengaturan(formData: FormData) {
   const data = {
     namaSitus,
     deskripsi,
-    kataKunci: teks(formData, "kataKunci") || null,
-    alamat: teks(formData, "alamat") || null,
-    telepon: teks(formData, "telepon") || null,
-    email: teks(formData, "email") || null,
+    kataKunci: teks(formData, "kataKunci", "", 240) || null,
+    alamat: teks(formData, "alamat", "", 200) || null,
+    telepon: teks(formData, "telepon", "", 120) || null,
+    email: email || null,
     ...(logo.ok ? { logoPath: await simpanBerkas(logo.buffer, logo.nama, "aset") } : {}),
     ...(favicon.ok ? { faviconPath: await simpanBerkas(favicon.buffer, favicon.nama, "aset") } : {}),
   };
@@ -111,15 +127,19 @@ export async function simpanPengaturan(formData: FormData) {
 }
 
 export async function tambahJenisSurat(formData: FormData) {
-  const namaJenis = teks(formData, "namaJenis");
+  await wajibAksi(PERAN_ADMIN);
+  const namaJenis = teks(formData, "namaJenis", "", 80);
   if (!namaJenis) redirect("/jenis?galat=Nama+jenis+wajib+diisi");
-  const kodeSurat = teks(formData, "kodeSurat", namaJenis.slice(0, 2).toUpperCase());
+  const kodeInput = teks(formData, "kodeSurat", "", 8).toUpperCase();
+  const kodeSurat = kodeInput || namaJenis.slice(0, 2).toUpperCase();
+  if (!/^[A-Z0-9]{1,8}$/.test(kodeSurat)) redirect("/jenis?galat=Kode+surat+tidak+valid");
   const defaultKopId = angka(formData, "defaultKopId");
   const defaultTtdId = angka(formData, "defaultTtdId");
   const dasar = teks(
     formData,
     "latestBaseText",
     "Dengan hormat,\n\n{{isi}}\n\nDemikian surat ini kami sampaikan. Atas perhatiannya kami ucapkan terima kasih.\n\nHormat kami,",
+    20000,
   );
   const dasarBadan = ambilBadanSurat(dasar);
 
@@ -135,12 +155,14 @@ export async function tambahJenisSurat(formData: FormData) {
 }
 
 export async function simpanJenisSurat(formData: FormData) {
+  await wajibAksi(PERAN_ADMIN);
   const id = angka(formData, "id");
   if (!id) redirect("/jenis?galat=Data+tidak+ditemukan");
-  const namaJenis = teks(formData, "namaJenis");
-  const kodeSurat = teks(formData, "kodeSurat").toUpperCase();
-  const latestBaseText = teks(formData, "latestBaseText");
+  const namaJenis = teks(formData, "namaJenis", "", 80);
+  const kodeSurat = teks(formData, "kodeSurat", "", 8).toUpperCase();
+  const latestBaseText = teks(formData, "latestBaseText", "", 20000);
   if (!namaJenis || !kodeSurat) redirect("/jenis?galat=Nama+dan+kode+jenis+wajib+diisi");
+  if (!/^[A-Z0-9]{1,8}$/.test(kodeSurat)) redirect("/jenis?galat=Kode+surat+tidak+valid");
 
   try {
     const badanBaru = ambilBadanSurat(latestBaseText);
@@ -162,9 +184,10 @@ export async function simpanJenisSurat(formData: FormData) {
 }
 
 export async function simpanKop(formData: FormData) {
+  await wajibAksi(PERAN_ADMIN);
   const id = angka(formData, "id");
-  const namaUnit = teks(formData, "namaUnit");
-  const instansi = teks(formData, "instansi");
+  const namaUnit = teks(formData, "namaUnit", "", 80);
+  const instansi = teks(formData, "instansi", "", 150);
   if (!namaUnit || !instansi) redirect("/kop-ttd?galat=Nama+unit+dan+instansi+wajib+diisi");
 
   const berkas = await periksaBerkas(formData.get("gambar"), "gambar");
@@ -176,9 +199,9 @@ export async function simpanKop(formData: FormData) {
   const data = {
     namaUnit,
     instansi,
-    subInstansi: teks(formData, "subInstansi") || null,
-    alamat: teks(formData, "alamat") || null,
-    kontak: teks(formData, "kontak") || null,
+    subInstansi: teks(formData, "subInstansi", "", 150) || null,
+    alamat: teks(formData, "alamat", "", 300) || null,
+    kontak: teks(formData, "kontak", "", 200) || null,
     isActive: formData.get("isActive") === "on",
     ...(gambarPath ? { gambarPath } : {}),
   };
@@ -190,9 +213,10 @@ export async function simpanKop(formData: FormData) {
 }
 
 export async function simpanTtd(formData: FormData) {
+  await wajibAksi(PERAN_ADMIN);
   const id = angka(formData, "id");
-  const namaPejabat = teks(formData, "namaPejabat");
-  const jabatan = teks(formData, "jabatan");
+  const namaPejabat = teks(formData, "namaPejabat", "", 120);
+  const jabatan = teks(formData, "jabatan", "", 120);
   if (!namaPejabat || !jabatan) redirect("/kop-ttd?galat=Nama+dan+jabatan+wajib+diisi");
 
   const ttd = await periksaBerkas(formData.get("ttd"), "gambar");
@@ -207,7 +231,7 @@ export async function simpanTtd(formData: FormData) {
   const data = {
     namaPejabat,
     jabatan,
-    nomorInduk: teks(formData, "nomorInduk") || null,
+    nomorInduk: teks(formData, "nomorInduk", "", 60) || null,
     ...(ttd.ok ? { ttdPath: await simpanBerkas(ttd.buffer, ttd.nama, "aset") } : {}),
     ...(stempel.ok ? { stempelPath: await simpanBerkas(stempel.buffer, stempel.nama, "aset") } : {}),
   };
@@ -228,10 +252,11 @@ async function pastikanJenis(nama: string, kode: string, teksDasar: string) {
     return await db.masterJenisSurat.create({
       data: {
         namaJenis: namaBersih,
-        kodeSurat: (kode || nba(namaBersih)).toUpperCase().slice(0, 4),
+        kodeSurat:
+          (kode || nba(namaBersih)).toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 4) || "SU",
         defaultKopId: kop?.id ?? null,
         defaultTtdId: ttd?.id ?? null,
-        latestBaseText: teksDasar.trim() || "Dengan hormat,\n\n{{isi}}\n\nHormat kami,",
+        latestBaseText: teksDasar.trim().slice(0, 8000) || "Dengan hormat,\n\n{{isi}}\n\nHormat kami,",
       },
     });
   } catch {
@@ -251,13 +276,17 @@ function nba(nama: string) {
 }
 
 export async function unggahArsip(formData: FormData) {
+  await wajibAksi(PERAN_OPERASIONAL);
   const daftar = await periksaBanyakPdf(formData.getAll("berkas"));
   if (daftar.siap.length === 0) {
     const sebab = daftar.ditolak[0] ?? "Pilih minimal satu PDF";
     redirect(`/inisiasi?galat=${encodeURIComponent(`Tidak ada berkas valid. ${sebab}.`)}`);
   }
 
-  const arahPilihan = teks(formData, "arah", "OTOMATIS");
+  const arahPilihan = teks(formData, "arah", "OTOMATIS", 20);
+  if (!["OTOMATIS", "SURAT_MASUK", "SURAT_KELUAR"].includes(arahPilihan)) {
+    redirect("/inisiasi?galat=Arah+surat+tidak+valid");
+  }
   const kops = await db.masterKop.findMany({ select: { instansi: true } });
   const instansiKunci = kops.map((k) => k.instansi);
 
@@ -278,6 +307,10 @@ export async function unggahArsip(formData: FormData) {
       pindai = hasil.kemungkinanPindai;
       sumberOcr = hasil.sumberOcr;
       if (sumberOcr) ocr += 1;
+      if (hasil.halaman > 100) {
+        dilewati += 1;
+        continue;
+      }
     } catch {
       pindai = true;
     }
@@ -291,20 +324,21 @@ export async function unggahArsip(formData: FormData) {
       hasil.arah = arahPilihan === "SURAT_MASUK" ? "SURAT_MASUK" : "SURAT_KELUAR";
     }
 
-    const jenis = await pastikanJenis(hasil.jenis.nama, hasil.jenis.kode, teksPdf);
-    const simpanPath = await simpanBerkas(isiBerkas, berkas.nama, "arsip");
+    const jenis = await pastikanJenis(hasil.jenis.nama, hasil.jenis.kode, teksPdf.slice(0, 6000));
     const ringkasan = hasil.ringkasan.slice(0, 240);
+    const badan = ambilBadanSurat(teksPdf).slice(0, 20000);
 
     if (hasil.arah === "SURAT_MASUK") {
       const status = pindai && !sumberOcr ? "PERLU_TINJAU" : hasil.confidence < AMBANG_KEYAKINAN ? "PERLU_TINJAU" : "BELUM_DIBALAS";
       if (status === "PERLU_TINJAU") tinjau += 1;
+      const simpanPath = await simpanBerkas(isiBerkas, berkas.nama, "arsip");
       await db.arsipSuratMasuk.create({
         data: {
           jenisSuratId: jenis.id,
-          nomorAsal: hasil.nomor || "Tanpa nomor",
+          nomorAsal: (hasil.nomor || "Tanpa nomor").slice(0, 80),
           tanggalAsal: hasil.tanggal,
-          pengirim: hasil.pengirim || "Belum diketahui",
-          perihal: hasil.perihal,
+          pengirim: (hasil.pengirim || "Belum diketahui").slice(0, 120),
+          perihal: (hasil.perihal || "Tanpa perihal").slice(0, 200),
           ringkasanAi: ringkasan,
           pdfPath: simpanPath,
           status,
@@ -313,7 +347,7 @@ export async function unggahArsip(formData: FormData) {
       });
       masuk += 1;
     } else {
-      const nomor = hasil.nomor || `IMPOR-${Date.now()}-${keluar + 1}`;
+      const nomor = (hasil.nomor || `IMPOR-${Date.now()}-${keluar + 1}`).slice(0, 80);
       const sebelumnya = await db.arsipSuratKeluar.findFirst({
         where: { jenisSuratId: jenis.id },
         orderBy: { tanggal: "desc" },
@@ -324,24 +358,25 @@ export async function unggahArsip(formData: FormData) {
         dilewati += 1;
         continue;
       }
+      const simpanPath = await simpanBerkas(isiBerkas, berkas.nama, "arsip");
       await db.arsipSuratKeluar.create({
         data: {
           jenisSuratId: jenis.id,
           nomorLengkap: nomor,
           tanggal: hasil.tanggal,
-          tujuan: hasil.tujuan || "Belum diketahui",
-          perihal: hasil.perihal,
-          isiPlain: ambilBadanSurat(teksPdf) || ringkasan,
-          isiHtml: teksKeHtml(ambilBadanSurat(teksPdf) || ringkasan),
+          tujuan: (hasil.tujuan || "Belum diketahui").slice(0, 600),
+          perihal: (hasil.perihal || "Tanpa perihal").slice(0, 200),
+          isiPlain: badan || ringkasan,
+          isiHtml: teksKeHtml(badan || ringkasan),
           pdfPath: simpanPath,
           status: "IMPOR",
         },
       });
       await sinkronkanCounter(jenis.id, nomor, hasil.tanggal);
-      if ((!sebelumnya || hasil.tanggal >= sebelumnya.tanggal) && ambilBadanSurat(teksPdf).trim()) {
+      if ((!sebelumnya || hasil.tanggal >= sebelumnya.tanggal) && badan.trim()) {
         await db.masterJenisSurat.update({
           where: { id: jenis.id },
-          data: { latestBaseText: ambilBadanSurat(teksPdf).slice(0, 6000) },
+          data: { latestBaseText: badan.slice(0, 6000) },
         });
       }
       keluar += 1;
@@ -355,32 +390,57 @@ export async function unggahArsip(formData: FormData) {
 }
 
 export async function tinjauSuratMasuk(formData: FormData) {
+  await wajibAksi(PERAN_OPERASIONAL);
   const id = angka(formData, "id");
   if (!id) redirect("/inisiasi?galat=Data+tidak+ditemukan");
-  const tanggalAsal = new Date(teks(formData, "tanggalAsal", new Date().toISOString().slice(0, 10)));
+  const tanggalInput = teks(formData, "tanggalAsal", "", 20);
+  const tanggalAsal = new Date(tanggalInput || new Date().toISOString().slice(0, 10));
+  if (Number.isNaN(tanggalAsal.getTime())) redirect("/inisiasi?galat=Tanggal+tidak+valid");
   const jenisId = angka(formData, "jenisSuratId");
+  if (jenisId && !(await db.masterJenisSurat.findUnique({ where: { id: jenisId }, select: { id: true } }))) {
+    redirect("/inisiasi?galat=Jenis+surat+tidak+ditemukan");
+  }
+  const status = teks(formData, "status", "BELUM_DIBALAS", 20);
+  if (!(status in STATUS_MASUK)) redirect("/inisiasi?galat=Status+tidak+valid");
 
   await db.arsipSuratMasuk.update({
     where: { id },
     data: {
-      nomorAsal: teks(formData, "nomorAsal", "Tanpa nomor"),
-      tanggalAsal: Number.isNaN(tanggalAsal.getTime()) ? new Date() : tanggalAsal,
-      pengirim: teks(formData, "pengirim", "Belum diketahui"),
-      perihal: teks(formData, "perihal", "Tanpa perihal"),
+      nomorAsal: teks(formData, "nomorAsal", "Tanpa nomor", 80),
+      tanggalAsal,
+      pengirim: teks(formData, "pengirim", "Belum diketahui", 120),
+      perihal: teks(formData, "perihal", "Tanpa perihal", 200),
       jenisSuratId: jenisId,
-      status: teks(formData, "status", "BELUM_DIBALAS"),
-      ringkasanAi: teks(formData, "ringkasan") || null,
+      status,
+      ringkasanAi: teks(formData, "ringkasan", "", 1000) || null,
     },
   });
   segarkanSemua();
   redirect("/inisiasi?simpan=tinjau");
 }
 
+function bacaVariabel(mentah: string): Record<string, string> {
+  let data: unknown;
+  try {
+    data = JSON.parse(mentah || "{}");
+  } catch {
+    return {};
+  }
+  if (!data || typeof data !== "object" || Array.isArray(data)) return {};
+  const hasil: Record<string, string> = {};
+  for (const [kunci, nilai] of Object.entries(data).slice(0, 100)) {
+    if (!/^[a-zA-Z0-9_]{1,40}$/.test(kunci) || typeof nilai !== "string") continue;
+    hasil[kunci] = nilai.slice(0, 5000);
+  }
+  return hasil;
+}
+
 export async function terbitkanSurat(formData: FormData) {
+  await wajibAksi(PERAN_OPERASIONAL);
   const jenisSuratId = angka(formData, "jenisSuratId");
-  const tujuan = teks(formData, "tujuan");
-  const perihal = teks(formData, "perihal");
-  const badan = teks(formData, "body").replace(/\r\n?/g, "\n");
+  const tujuan = teks(formData, "tujuan", "", 5000);
+  const perihal = teks(formData, "perihal", "", 5000);
+  const badan = teks(formData, "body", "", 100000).replace(/\r\n?/g, "\n");
 
   // Validasi server: browser bisa dimatikan, jadi semua field wajib diperiksa ulang.
   const galat: string[] = [];
@@ -392,8 +452,8 @@ export async function terbitkanSurat(formData: FormData) {
   if (perihal.length > 200) galat.push("perihal terlalu panjang");
   if (badan.length > 20000) galat.push("badan surat terlalu panjang");
 
-  const tanggalInput = teks(formData, "tanggal", new Date().toISOString().slice(0, 10));
-  const tanggal = new Date(tanggalInput);
+  const tanggalInput = teks(formData, "tanggal", new Date().toISOString().slice(0, 10), 10);
+  const tanggal = /^\d{4}-\d{2}-\d{2}$/.test(tanggalInput) ? new Date(tanggalInput) : new Date(NaN);
   if (Number.isNaN(tanggal.getTime()) || Math.abs(tanggal.getTime() - Date.now()) > 1000 * 60 * 60 * 24 * 366 * 5) {
     galat.push("tanggal tidak valid");
   }
@@ -406,23 +466,21 @@ export async function terbitkanSurat(formData: FormData) {
 
   const kopId = angka(formData, "kopId");
   const ttdId = angka(formData, "ttdId");
-  if (ttdId && !(await db.masterTtd.findUnique({ where: { id: ttdId } }))) {
+  if (ttdId && !(await db.masterTtd.findUnique({ where: { id: ttdId }, select: { id: true } }))) {
     redirect("/surat/baru?galat=Penandatangan+tidak+ditemukan");
   }
-  const kertas = (teks(formData, "kertas", "A4") === "F4" ? "F4" : "A4") as Kertas;
+  const kertas = (teks(formData, "kertas", "A4", 10) === "F4" ? "F4" : "A4") as Kertas;
   const amanTanggal = tanggal;
   const masukId = angka(formData, "masukId");
-  const variabel = (() => {
-    try {
-      return JSON.parse(teks(formData, "variabel", "{}")) as Record<string, string>;
-    } catch {
-      return {};
-    }
-  })();
-  const formatMentah = teks(formData, "format", "");
-  const format = formatMentah ? normalFormat(JSON.parse(formatMentah)) : bacaFormatJson(null);
+  if (masukId && !(await db.arsipSuratMasuk.findUnique({ where: { id: masukId }, select: { id: true } }))) {
+    redirect("/surat/baru?galat=Surat+masuk+tidak+ditemukan");
+  }
+  const variabel = bacaVariabel(teks(formData, "variabel", "{}", 60000));
+  const formatMentah = teks(formData, "format", "", 4000);
+  const format = formatMentah ? bacaFormatJson(formatMentah) : bacaFormatJson(null);
 
   const kop = kopId ? await db.masterKop.findUnique({ where: { id: kopId } }) : jenis.kop;
+  if (kopId && !kop) redirect("/surat/baru?galat=Kop+surat+tidak+ditemukan");
   const kode = kodeInstansi(kop);
 
   let arsipId = 0;
@@ -487,10 +545,14 @@ export async function terbitkanSurat(formData: FormData) {
 }
 
 export async function ubahNomorSurat(formData: FormData) {
+  await wajibAksi(PERAN_ADMIN);
   const id = angka(formData, "id");
-  const nomor = teks(formData, "nomorLengkap");
+  const nomor = teks(formData, "nomorLengkap", "", 80);
   if (!id) redirect("/arsip?galat=Data+tidak+ditemukan");
   if (!nomor) redirect(`/surat/${id}?galat=Nomor+wajib+diisi`);
+  if (!/^[A-Za-z0-9][A-Za-z0-9./()\- ]{0,79}$/.test(nomor)) {
+    redirect(`/surat/${id}?galat=Format+nomor+tidak+valid`);
+  }
 
   const bentrok = await db.arsipSuratKeluar.findFirst({
     where: { nomorLengkap: nomor, NOT: { id } },
@@ -515,12 +577,13 @@ export async function ubahNomorSurat(formData: FormData) {
 }
 
 export async function tambahAgenda(formData: FormData) {
-  const tanggalJamInput = teks(formData, "tanggalJam");
+  await wajibAksi(PERAN_OPERASIONAL);
+  const tanggalJamInput = teks(formData, "tanggalJam", "", 30);
   const tanggalJam = new Date(tanggalJamInput);
   if (Number.isNaN(tanggalJam.getTime())) redirect("/agenda?galat=Tanggal+jam+tidak+valid");
-  const keteranganAcara = teks(formData, "keteranganAcara");
-  const tempat = teks(formData, "tempat");
-  const penanggungJawab = teks(formData, "penanggungJawab");
+  const keteranganAcara = teks(formData, "keteranganAcara", "", 1000);
+  const tempat = teks(formData, "tempat", "", 200);
+  const penanggungJawab = teks(formData, "penanggungJawab", "", 120);
   if (!keteranganAcara || !tempat || !penanggungJawab) {
     redirect("/agenda?galat=Semua+field+wajib+diisi");
   }
@@ -532,23 +595,26 @@ export async function tambahAgenda(formData: FormData) {
 }
 
 export async function hapusAgenda(formData: FormData) {
+  await wajibAksi(PERAN_ADMIN);
   const id = angka(formData, "id");
   if (!id) redirect("/agenda?galat=Data+tidak+ditemukan");
-  await db.agendaPimpinan.delete({ where: { id } });
+  await db.agendaPimpinan.deleteMany({ where: { id } });
   segarkanSemua();
   redirect("/agenda?hapus=1");
 }
 
 export async function ubahStatusMasuk(formData: FormData) {
+  await wajibAksi(PERAN_OPERASIONAL);
   const id = angka(formData, "id");
-  const status = teks(formData, "status");
-  if (!id || !status) redirect("/arsip?galat=Status+tidak+valid");
+  const status = teks(formData, "status", "", 20);
+  if (!id || !status || !(status in STATUS_MASUK)) redirect("/arsip?galat=Status+tidak+valid");
   await db.arsipSuratMasuk.update({ where: { id }, data: { status } });
   segarkanSemua();
   redirect(`/arsip?tab=masuk&simpan=status`);
 }
 
 export async function reEkstrakSemuaArsip() {
+  await wajibAksi(PERAN_ADMIN);
   const arsipKeluar = await db.arsipSuratKeluar.findMany({
     where: { pdfPath: { not: null } },
     select: { id: true, pdfPath: true, jenisSuratId: true, tanggal: true },

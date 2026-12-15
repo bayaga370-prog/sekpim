@@ -10,6 +10,8 @@ import { formatTanggal } from "@/lib/format";
 import { KOTA_SURAT, STATUS_KELUAR } from "@/lib/config";
 import { paragrafDari } from "@/lib/template";
 import { bacaFormatJson } from "@/lib/formatSurat";
+import { idPositif } from "@/lib/security";
+import { wajibMasuk } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -20,9 +22,10 @@ export default async function DetailSurat({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ terbit?: string; simpan?: string; galat?: string; kertas?: string }>;
 }) {
+  const pengguna = await wajibMasuk();
   const [{ id }, query] = await Promise.all([params, searchParams]);
-  const nomorId = Number(id);
-  if (!Number.isFinite(nomorId)) notFound();
+  const nomorId = idPositif(id);
+  if (!nomorId) notFound();
 
   const arsip = await db.arsipSuratKeluar.findUnique({
     where: { id: nomorId },
@@ -67,7 +70,7 @@ export default async function DetailSurat({
           </Notice>
         ) : null}
         {query.simpan === "nomor" ? <Notice tone="ok">Nomor surat diperbarui.</Notice> : null}
-        {query.galat ? <Notice tone="seal">{decodeURIComponent(query.galat)}</Notice> : null}
+        {query.galat ? <Notice tone="seal">{query.galat.slice(0, 300)}</Notice> : null}
 
         <div className="grid-2">
           <div className="panel">
@@ -175,21 +178,23 @@ export default async function DetailSurat({
               </section>
             ) : null}
 
-            <section className="panel">
-              <div className="panel-head">
-                <h2 className="panel-title">Ubah nomor surat</h2>
-              </div>
-              <div className="panel-body stack-sm">
-                <p className="hint">Gunakan bila penomoran otomatis tidak sesuai. PDF akan dibuat ulang.</p>
-                <form action={ubahNomorSurat} className="stack-sm">
-                  <input type="hidden" name="id" value={arsip.id} />
-                  <input className="input" name="nomorLengkap" defaultValue={arsip.nomorLengkap} required />
-                  <button className="btn btn-sm btn-primary" type="submit">
-                    Simpan nomor
-                  </button>
-                </form>
-              </div>
-            </section>
+            {pengguna.peran === "ADMIN" ? (
+              <section className="panel">
+                <div className="panel-head">
+                  <h2 className="panel-title">Ubah nomor surat</h2>
+                </div>
+                <div className="panel-body stack-sm">
+                  <p className="hint">Gunakan bila penomoran otomatis tidak sesuai. PDF akan dibuat ulang.</p>
+                  <form action={ubahNomorSurat} className="stack-sm">
+                    <input type="hidden" name="id" value={arsip.id} />
+                    <input className="input" name="nomorLengkap" defaultValue={arsip.nomorLengkap} required maxLength={80} />
+                    <button className="btn btn-sm btn-primary" type="submit">
+                      Simpan nomor
+                    </button>
+                  </form>
+                </div>
+              </section>
+            ) : null}
 
             <section className="panel">
               <div className="panel-head">

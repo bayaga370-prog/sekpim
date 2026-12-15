@@ -1,6 +1,8 @@
 /**
  * Validasi berkas unggahan di server. Jangan hanya bergantung pada atribut
- * `accept` di browser: tipe isi dan ukuran diperiksa ulang di sini.
+ * `accept` di browser atau header Content-Type dari klien.
+ * Tipe sebenarnya ditentukan dari magic bytes; ekstensi simpan juga diambil
+ * dari tipe terdeteksi, bukan dari nama berkas kiriman pengguna.
  */
 
 export const BATAS_UKURAN = {
@@ -8,35 +10,51 @@ export const BATAS_UKURAN = {
   gambar: 2 * 1024 * 1024,
 } as const;
 
+export const BATAS_JUMLAH_PDF = 20;
+export const BATAS_TOTAL_PDF = 50 * 1024 * 1024;
+
 export type JenisBerkas = keyof typeof BATAS_UKURAN;
 
-const TIPE_IZIN: Record<JenisBerkas, string[]> = {
-  pdf: ["application/pdf"],
-  gambar: ["image/png", "image/jpeg", "image/webp"],
+type TipeTerdeteksi = {
+  ekstensi: ".pdf" | ".png" | ".jpg" | ".webp";
+  mime: "application/pdf" | "image/png" | "image/jpeg" | "image/webp";
+  ekstensiDiterima: string[];
 };
 
-const EKSTENSI_IZIN: Record<JenisBerkas, string[]> = {
-  pdf: [".pdf"],
-  gambar: [".png", ".jpg", ".jpeg", ".webp"],
-};
+function deteksiTipe(data: Buffer): TipeTerdeteksi | null {
+  if (data.length < 12) return null;
+
+  if (data.subarray(0, 5).toString("latin1") === "%PDF-") {
+    return { ekstensi: ".pdf", mime: "application/pdf", ekstensiDiterima: [".pdf"] };
+  }
+  if (
+    data.length >= 8 &&
+    data[0] === 0x89 &&
+    data[1] === 0x50 &&
+    data[2] === 0x4e &&
+    data[3] === 0x47 &&
+    data[4] === 0x0d &&
+    data[5] === 0x0a &&
+    data[6] === 0x1a &&
+    data[7] === 0x0a
+  ) {
+    return { ekstensi: ".png", mime: "image/png", ekstensiDiterima: [".png"] };
+  }
+  if (data[0] === 0xff && data[1] === 0xd8 && data[2] === 0xff) {
+    return { ekstensi: ".jpg", mime: "image/jpeg", ekstensiDiterima: [".jpg", ".jpeg"] };
+  }
+  if (
+    data.subarray(0, 4).toString("latin1") === "RIFF" &&
+    data.subarray(8, 12).toString("latin1") === "WEBP"
+  ) {
+    return { ekstensi: ".webp", mime: "image/webp", ekstensiDiterima: [".webp"] };
+  }
+  return null;
+}
 
 export type HasilBerkas =
   | { ok: true; buffer: Buffer; nama: string }
   | { ok: false; galat: string };
-
-function punyaTanda(data: Buffer, jenis: JenisBerkas): boolean {
-  if (data.length < 12) return false;
-  if (jenis === "pdf") return data.subarray(0, 5).toString("latin1") === "%PDF-";
-  // PNG
-  if (data[0] === 0x89 && data[1] === 0x50 && data[2] === 0x4e && data[3] === 0x47) return true;
-  // JPEG
-  if (data[0] === 0xff && data[1] === 0xd8 && data[2] === 0xff) return true;
-  // WEBP: RIFF....WEBP
-  if (data.subarray(0, 4).toString("latin1") === "RIFF" && data.subarray(8, 12).toString("latin1") === "WEBP") {
-    return true;
-  }
-  return false;
-}
 
 /** Baca dan periksa satu berkas dari FormData. */
 export async function periksaBerkas(
@@ -51,23 +69,30 @@ export async function periksaBerkas(
     return { ok: false, galat: `Ukuran berkas melebihi ${mb} MB` };
   }
 
-  const nama = nilai.name.replace(/[^\w.\-() ]+/g, "_").slice(-100);
-  const ekstensi = nama.toLowerCase().match(/\.[a-z0-9]+$/)?.[0] ?? "";
-  const tipeCocok = TIPE_IZIN[jenis].includes(nilai.type);
-  const ekstensiCocok = EKSTENSI_IZIN[jenis].includes(ekstensi);
-
-  if (!ekstensiCocok && !tipeCocok) {
-    return {
-      ok: false,
-      galat: jenis === "pdf" ? "Berkas harus PDF" : "Gambar harus PNG, JPG, atau WEBP",
-    };
+  const buffer = Buffer.from(await nilai.arrayBuffer());
+  if (buffer.length === 0 || buffer.length > BATAS_UKURAN[jenis]) {
+    return { ok: false, galat: "Ukuran berkas tidak valid" };
   }
 
-  const buffer = Buffer.from(await nilai.arrayBuffer());
-  if (!punyaTanda(buffer, jenis)) {
+  const tipe = deteksiTipe(buffer);
+  const pesanJenis = jenis === "pdf" ? "Berkas harus PDF" : "Gambar harus PNG, JPG, atau WEBP";
+  if (!tipe || (jenis === "pdf" && tipe.ekstensi !== ".pdf") || (jenis === "gambar" && tipe.ekstensi === ".pdf")) {
     return { ok: false, galat: "Isi berkas tidak sesuai dengan tipenya" };
   }
-  return { ok: true, buffer, nama: nama || `unggahan${ekstensi}` };
+
+  const namaKiriman = nilai.name.trim().slice(-120).toLowerCase();
+  const ekstensiKiriman = namaKiriman.match(/\.[a-z0-9]+$/)?.[0] ?? "";
+  if (!ekstensiKiriman || !tipe.ekstensiDiterima.includes(ekstensiKiriman)) {
+    return { ok: false, galat: pesanJenis };
+  }
+
+  const mimeKiriman = (nilai.type || "").toLowerCase();
+  if (mimeKiriman !== tipe.mime) {
+    return { ok: false, galat: pesanJenis };
+  }
+
+  // Nama simpan kanonis: ekstensi mengikuti magic bytes yang sudah diverifikasi.
+  return { ok: true, buffer, nama: `berkas${tipe.ekstensi}` };
 }
 
 /** Periksa banyak berkas PDF. Berkas yang gagal dilewati dan dicatat. */
@@ -76,10 +101,24 @@ export async function periksaBanyakPdf(
 ): Promise<{ siap: Array<{ buffer: Buffer; nama: string }>; ditolak: string[] }> {
   const siap: Array<{ buffer: Buffer; nama: string }> = [];
   const ditolak: string[] = [];
-  for (const item of nilai) {
+  let totalUkuran = 0;
+
+  if (nilai.length > BATAS_JUMLAH_PDF) {
+    ditolak.push(`Maksimal ${BATAS_JUMLAH_PDF} berkas per unggahan`);
+  }
+
+  for (const item of nilai.slice(0, BATAS_JUMLAH_PDF)) {
     const hasil = await periksaBerkas(item, "pdf");
-    if (hasil.ok) siap.push({ buffer: hasil.buffer, nama: hasil.nama });
-    else ditolak.push(hasil.galat);
+    if (!hasil.ok) {
+      ditolak.push(hasil.galat);
+      continue;
+    }
+    if (totalUkuran + hasil.buffer.length > BATAS_TOTAL_PDF) {
+      ditolak.push("Total ukuran PDF melebihi 50 MB");
+      continue;
+    }
+    totalUkuran += hasil.buffer.length;
+    siap.push({ buffer: hasil.buffer, nama: hasil.nama });
   }
   return { siap, ditolak };
 }

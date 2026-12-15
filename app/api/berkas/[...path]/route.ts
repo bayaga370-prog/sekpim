@@ -14,16 +14,26 @@ export async function GET(_request: Request, konteks: { params: Promise<{ path: 
   if (!(await sesiValid())) return new Response("Tidak diizinkan", { status: 401 });
 
   const { path: segmen } = await konteks.params;
+  if (!Array.isArray(segmen) || segmen.length !== 2) {
+    return new Response("Berkas tidak ditemukan", { status: 404 });
+  }
   const relatif = segmen.join("/");
+  const ekstensi = path.extname(relatif).toLowerCase();
+  const tipe = TIPE[ekstensi];
+  if (!tipe) return new Response("Berkas tidak ditemukan", { status: 404 });
+
   const isi = await bacaBerkas(relatif);
   if (!isi) return new Response("Berkas tidak ditemukan", { status: 404 });
 
-  const tipe = TIPE[path.extname(relatif).toLowerCase()] ?? "application/octet-stream";
-  return new Response(new Uint8Array(isi), {
-    headers: {
-      "Content-Type": tipe,
-      "Cache-Control": "private, max-age=600",
-      "Content-Disposition": "inline",
-    },
-  });
+  const headers: Record<string, string> = {
+    "Content-Type": tipe,
+    "Content-Disposition": `inline; filename="berkas${ekstensi}"`,
+    "Cache-Control": "private, no-store",
+    "X-Content-Type-Options": "nosniff",
+    "Cross-Origin-Resource-Policy": "same-origin",
+  };
+  if (ekstensi !== ".pdf") {
+    headers["Content-Security-Policy"] = "default-src 'none'; sandbox";
+  }
+  return new Response(new Uint8Array(isi), { headers });
 }

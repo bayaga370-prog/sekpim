@@ -14,10 +14,15 @@ type PdfTextItem = {
   width?: number;
 };
 
+const MAKS_HALAMAN_TEKS = 100;
+
 async function teksLapisanPdf(data: Uint8Array): Promise<{ teks: string; halaman: number }> {
-  const dokumen = await getDocument({ data, useSystemFonts: true }).promise;
+  const tugas = getDocument({ data, useSystemFonts: true });
+  const dokumen = await tugas.promise;
+  const jumlahHalaman = dokumen.numPages;
+  const batas = Math.min(jumlahHalaman, MAKS_HALAMAN_TEKS);
   let teks = "";
-  for (let i = 1; i <= dokumen.numPages; i += 1) {
+  for (let i = 1; i <= batas; i += 1) {
     const halaman = await dokumen.getPage(i);
     const isi = await halaman.getTextContent();
     const items = (isi.items as PdfTextItem[]).filter(
@@ -87,9 +92,11 @@ async function teksLapisanPdf(data: Uint8Array): Promise<{ teks: string; halaman
 
     teks += `${hasilBaris.join("\n")}\n\n`;
   }
-  const jumlah = dokumen.numPages;
-  await dokumen.destroy();
-  return { teks, halaman: jumlah };
+  if (jumlahHalaman > MAKS_HALAMAN_TEKS) {
+    teks += `[Ekstraksi dibatasi ${MAKS_HALAMAN_TEKS} halaman pertama]\n`;
+  }
+  await tugas.destroy();
+  return { teks, halaman: jumlahHalaman };
 }
 
 export async function ekstrakTeksPdf(data: Uint8Array): Promise<HasilEkstraksi> {

@@ -6,6 +6,7 @@ import { FormSurat, type JenisOpsi, type KopOpsi, type MasukOpsi, type TtdOpsi }
 import { formatTanggal } from "@/lib/format";
 import { pratinjauNomor } from "@/lib/surat";
 import { KOTA_SURAT } from "@/lib/config";
+import { idPositif } from "@/lib/security";
 
 export const dynamic = "force-dynamic";
 
@@ -20,6 +21,9 @@ export default async function BuatSuratPage({
   searchParams: Promise<{ jenis?: string; masuk?: string; acuan?: string; galat?: string }>;
 }) {
   const params = await searchParams;
+  const acuanId = idPositif(params.acuan);
+  const jenisAwalId = idPositif(params.jenis);
+  const masukId = idPositif(params.masuk);
 
   const [jenisDb, kopsDb, ttidsDb, masukDb, acuan] = await Promise.all([
     db.masterJenisSurat.findMany({ orderBy: { namaJenis: "asc" } }),
@@ -30,7 +34,7 @@ export default async function BuatSuratPage({
       orderBy: { tanggalAsal: "desc" },
       take: 20,
     }),
-    params.acuan ? db.arsipSuratKeluar.findUnique({ where: { id: Number(params.acuan) } }) : Promise.resolve(null),
+    acuanId ? db.arsipSuratKeluar.findUnique({ where: { id: acuanId } }) : Promise.resolve(null),
   ]);
 
   const pratinjau = await Promise.all(jenisDb.map((j) => pratinjauNomor(j.id, new Date())));
@@ -77,7 +81,6 @@ export default async function BuatSuratPage({
     ringkasan: m.ringkasanAi,
   }));
 
-  const masukId = params.masuk ? Number(params.masuk) : undefined;
   const jenisMasuk = masukId ? masukDb.find((m) => m.id === masukId)?.jenisSuratId ?? undefined : undefined;
 
   return (
@@ -94,7 +97,7 @@ export default async function BuatSuratPage({
       />
 
       <div className="content">
-        {params.galat ? <Notice tone="seal">{decodeURIComponent(params.galat)}</Notice> : null}
+        {params.galat ? <Notice tone="seal">{params.galat.slice(0, 300)}</Notice> : null}
         {acuan ? (
           <Notice tone="info">
             Acuan diambil dari surat <span className="mono">{acuan.nomorLengkap}</span> - {acuan.perihal}. Acuan
@@ -114,10 +117,8 @@ export default async function BuatSuratPage({
             masuk={masuk}
             nomorPratinjau={nomorPratinjau}
             awal={{
-              jenisId: params.jenis
-                ? Number(params.jenis)
-                : (acuan?.jenisSuratId ?? jenisMasuk ?? undefined),
-              masukId,
+              jenisId: jenisAwalId ?? acuan?.jenisSuratId ?? jenisMasuk ?? undefined,
+              masukId: masukId ?? undefined,
               dasarOverride: acuan?.isiPlain,
               tanggal: hariIni(),
               kota: KOTA_SURAT,

@@ -4,10 +4,12 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Archive, Calendar, FileStack, LayoutDashboard, LogOut, PenLine, Settings, Stamp, Upload } from "lucide-react";
 import { keluar } from "@/lib/actions";
+import type { Peran } from "@/lib/security";
 
 const grup = [
   {
     label: "Ruang kerja",
+    admin: false,
     item: [
       { href: "/", label: "Ringkasan", icon: LayoutDashboard },
       { href: "/inisiasi", label: "Inisiasi arsip", icon: Upload },
@@ -16,6 +18,7 @@ const grup = [
   },
   {
     label: "Master",
+    admin: true,
     item: [
       { href: "/jenis", label: "Jenis surat", icon: FileStack },
       { href: "/kop-ttd", label: "Kop & tanda tangan", icon: Stamp },
@@ -23,6 +26,7 @@ const grup = [
   },
   {
     label: "Arsip",
+    admin: false,
     item: [
       { href: "/arsip", label: "Buku agenda", icon: Archive },
       { href: "/agenda", label: "Agenda pimpinan", icon: Calendar },
@@ -30,6 +34,7 @@ const grup = [
   },
   {
     label: "Sistem",
+    admin: true,
     item: [{ href: "/pengaturan", label: "Pengaturan umum", icon: Settings }],
   },
 ];
@@ -40,14 +45,17 @@ export function Sidebar({
   telepon,
   logoPath,
   pengguna,
+  peran,
 }: {
   namaSitus: string;
   alamat: string | null;
   telepon: string | null;
   logoPath: string | null;
   pengguna: string;
+  peran: Peran;
 }) {
   const pathname = usePathname();
+  const grupTampil = grup.filter((bagian) => !bagian.admin || peran === "ADMIN");
 
   return (
     <aside className="sidebar">
@@ -68,7 +76,7 @@ export function Sidebar({
         </span>
       </Link>
 
-      {grup.map((bagian) => (
+      {grupTampil.map((bagian) => (
         <div key={bagian.label} style={{ display: "contents" }}>
           <div className="nav-label">{bagian.label}</div>
           <nav className="nav" aria-label={bagian.label}>

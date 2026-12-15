@@ -6,6 +6,7 @@ import { Notice } from "@/components/Notice";
 import { Empty } from "@/components/Empty";
 import { formatTanggal } from "@/lib/format";
 import { tambahAgenda, hapusAgenda } from "@/lib/actions";
+import { wajibMasuk } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -19,6 +20,7 @@ export default async function AgendaPage({
 }: {
   searchParams: Promise<{ simpan?: string; hapus?: string; galat?: string }>;
 }) {
+  const pengguna = await wajibMasuk();
   const params = await searchParams;
   const agenda = await db.agendaPimpinan.findMany({ orderBy: { tanggalJam: "asc" } });
 
@@ -38,7 +40,7 @@ export default async function AgendaPage({
       <div className="content">
         {params.simpan ? <Notice tone="ok">Agenda disimpan.</Notice> : null}
         {params.hapus ? <Notice tone="ok">Agenda dihapus.</Notice> : null}
-        {params.galat ? <Notice tone="seal">{decodeURIComponent(params.galat)}</Notice> : null}
+        {params.galat ? <Notice tone="seal">{params.galat.slice(0, 300)}</Notice> : null}
 
         <section className="panel" id="tambah">
           <div className="panel-head">
@@ -129,16 +131,18 @@ export default async function AgendaPage({
                       <td className="secondary">{a.tempat}</td>
                       <td className="secondary">{a.penanggungJawab}</td>
                       <td>
-                        <form action={hapusAgenda}>
-                          <input type="hidden" name="id" value={a.id} />
-                          <button
-                            className="btn btn-sm btn-ghost"
-                            type="submit"
-                            title="Hapus"
-                          >
-                            <Trash2 size={14} strokeWidth={1.5} aria-hidden />
-                          </button>
-                        </form>
+                        {pengguna.peran === "ADMIN" ? (
+                          <form action={hapusAgenda}>
+                            <input type="hidden" name="id" value={a.id} />
+                            <button
+                              className="btn btn-sm btn-ghost"
+                              type="submit"
+                              title="Hapus"
+                            >
+                              <Trash2 size={14} strokeWidth={1.5} aria-hidden />
+                            </button>
+                          </form>
+                        ) : null}
                       </td>
                     </tr>
                   ))}

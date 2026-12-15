@@ -64,7 +64,7 @@ export default async function InisiasiPage({
           </Notice>
         ) : null}
         {params.simpan === "tinjau" ? <Notice tone="ok">Tinjauan surat masuk disimpan.</Notice> : null}
-        {params.galat ? <Notice tone="seal">{decodeURIComponent(params.galat)}</Notice> : null}
+        {params.galat ? <Notice tone="seal">{params.galat.slice(0, 300)}</Notice> : null}
 
         <div className="grid-2">
           <div className="stack">

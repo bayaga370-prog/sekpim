@@ -3,6 +3,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { Notice } from "@/components/Notice";
 import { ambilPengaturan } from "@/lib/pengaturan";
 import { simpanPengaturan } from "@/lib/actions";
+import { wajibMasuk } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -11,6 +12,7 @@ export default async function PengaturanPage({
 }: {
   searchParams: Promise<{ simpan?: string; galat?: string }>;
 }) {
+  await wajibMasuk(["ADMIN"]);
   const [params, situs] = await Promise.all([searchParams, ambilPengaturan(true)]);
 
   return (
@@ -24,7 +26,7 @@ export default async function PengaturanPage({
 
       <div className="content">
         {params.simpan ? <Notice tone="ok">Pengaturan situs disimpan.</Notice> : null}
-        {params.galat ? <Notice tone="seal">{decodeURIComponent(params.galat)}</Notice> : null}
+        {params.galat ? <Notice tone="seal">{params.galat.slice(0, 300)}</Notice> : null}
 
         <form action={simpanPengaturan} className="stack" encType="multipart/form-data">
           <section className="panel">
