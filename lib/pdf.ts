@@ -148,28 +148,33 @@ export async function buatPdf(data: DataSurat): Promise<Buffer> {
   // --- Badan surat ---
   const format = data.format ?? FORMAT_DEFAULT;
   const mmKePt = 2.834645669;
-  const lineGap = Math.max(0, (format.lineSpacing - 1) * format.fontSize * 1.2);
+  // Samakan tinggi baris PDF dengan line-height di pratinjau (fontSize * lineSpacing).
+  const lineGap = Math.max(0, format.fontSize * (format.lineSpacing - 1.2));
   doc.font(fontPdf(format)).fontSize(format.fontSize).fillColor("#1c1a16");
-  const barisMentah = data.paragraf.flatMap((isi) =>
-    isi.split("\n").filter((baris) => baris.trim().length > 0),
-  );
   const labelRincian = /^(Hari|Tanggal|Waktu|Pukul|Tempat|Lokasi|Acara|Kegiatan|Agenda|Kepada|di tempat)\b/i;
   const poinDaftar = /^(\d+(?:\.\d+)*[.)]|[a-zA-Z][.)]|[ivxlcdmIVXLCDM]+[.)]|[-•*▪◦●–—])\s+/;
-  for (const baris of paragrafSiap(barisMentah, format)) {
-    const spasiAwal = baris.length - baris.trimStart().length;
-    const indentPt = spasiAwal * 7;
-    const teksBaris = baris.slice(spasiAwal);
-    const align: "left" | "justify" =
-      teksBaris.length < 75 || labelRincian.test(teksBaris) || poinDaftar.test(teksBaris)
-        ? "left"
-        : "justify";
-    doc.text(teksBaris, kiri + indentPt, doc.y, {
-      width: lebarIsi - indentPt,
-      align,
-      lineGap,
-      paragraphGap: format.paragraphSpacing,
-      underline: format.underline,
-    });
+  const paragrafMentah = data.paragraf.filter((isi) =>
+    isi.split("\n").some((baris) => baris.trim().length > 0),
+  );
+  for (const paragraf of paragrafSiap(paragrafMentah, format)) {
+    const barisParagraf = paragraf.split("\n").filter((baris) => baris.trim().length > 0);
+    for (let indeksBaris = 0; indeksBaris < barisParagraf.length; indeksBaris++) {
+      const baris = barisParagraf[indeksBaris];
+      const spasiAwal = baris.length - baris.trimStart().length;
+      const indentPt = spasiAwal * 7;
+      const teksBaris = baris.slice(spasiAwal);
+      const align: "left" | "justify" =
+        teksBaris.length < 75 || labelRincian.test(teksBaris) || poinDaftar.test(teksBaris)
+          ? "left"
+          : "justify";
+      doc.text(teksBaris, kiri + indentPt, doc.y, {
+        width: lebarIsi - indentPt,
+        align,
+        lineGap,
+        paragraphGap: indeksBaris === barisParagraf.length - 1 ? format.paragraphSpacing : 0,
+        underline: format.underline,
+      });
+    }
   }
 
   // --- Tanda tangan ---
