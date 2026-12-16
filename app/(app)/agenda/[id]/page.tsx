@@ -129,7 +129,7 @@ export default async function DetailAgendaPage({
                 <div>
                   <div className="dropzone-title">Pilih PDF, DOCX, atau foto</div>
                   <p className="hint">
-                    PDF dan gambar otomatis diindeks teksnya. DOCX disimpan dan bisa diunduh.
+                    PDF, DOCX, dan gambar otomatis diindeks teksnya.
                   </p>
                 </div>
                 <input

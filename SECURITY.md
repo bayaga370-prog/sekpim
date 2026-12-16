@@ -67,6 +67,7 @@ Dokumen ini memuat checklist hardening, konfigurasi production, dan hasil audit 
 - [x] Route `/api/berkas/...` memakai `Content-Disposition` tetap (`inline` untuk PDF/gambar, `attachment` untuk DOCX), `Cache-Control: private, no-store`, dan CSP sandbox untuk gambar.
 - [x] Pratinjau PDF di agenda hanya mengizinkan iframe same-origin: `X-Frame-Options: SAMEORIGIN` dan `frame-ancestors 'self'` khusus `/api/berkas/...pdf`; halaman lain tetap `DENY`/`frame-ancestors 'none'`.
 - [x] PDF dibatasi 100 halaman untuk ekstraksi teks; OCR dibatasi 5 halaman, 120 detik, output 2 MB.
+- [x] Ekstraksi teks DOCX membaca arsip ZIP di memori tanpa menulis ke disk: hanya `word/document.xml` dan header/footer, metode 0/8, maksimal 2048 entri dan 10 MB per XML (mencegah zip bomb).
 - [ ] Production: pindai berkas dengan antivirus (ClamAV/VirusTotal) dan simpan di object storage privat dengan URL bertanda tangan bila skala bertambah.
 - [ ] Jangan pernah menyajikan folder `storage/` langsung dari Nginx.
 
