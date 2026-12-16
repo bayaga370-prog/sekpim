@@ -147,8 +147,28 @@ model AgendaPimpinan {
   keteranganAcara String
   tempat          String
   penanggungJawab String
+  pimpinan        String?
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
+
+  lampiran LampiranAgenda[]
+}
+
+model LampiranAgenda {
+  id        Int      @id @default(autoincrement())
+  agendaId  Int
+  namaAsli  String
+  path      String
+  tipe      String
+  kategori  String
+  isiTeks   String?
+  ukuran    Int
+  createdAt DateTime @default(now())
+
+  agenda AgendaPimpinan @relation(fields: [agendaId], references: [id], onDelete: Cascade)
+
+  @@index([agendaId])
+  @@index([kategori])
 }
 
 model ArsipSuratMasuk {

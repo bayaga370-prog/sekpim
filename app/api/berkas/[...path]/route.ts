@@ -4,6 +4,7 @@ import { sesiValid } from "@/lib/auth";
 
 const TIPE: Record<string, string> = {
   ".pdf": "application/pdf",
+  ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   ".png": "image/png",
   ".jpg": "image/jpeg",
   ".jpeg": "image/jpeg",
@@ -27,12 +28,16 @@ export async function GET(_request: Request, konteks: { params: Promise<{ path: 
 
   const headers: Record<string, string> = {
     "Content-Type": tipe,
-    "Content-Disposition": `inline; filename="berkas${ekstensi}"`,
+    "Content-Disposition": `${ekstensi === ".docx" ? "attachment" : "inline"}; filename="berkas${ekstensi}"`,
     "Cache-Control": "private, no-store",
     "X-Content-Type-Options": "nosniff",
     "Cross-Origin-Resource-Policy": "same-origin",
   };
-  if (ekstensi !== ".pdf") {
+  if (ekstensi === ".pdf") {
+    // Hanya PDF yang boleh dipratinjau dalam iframe same-origin.
+    headers["X-Frame-Options"] = "SAMEORIGIN";
+    headers["Content-Security-Policy"] = "frame-ancestors 'self'";
+  } else {
     headers["Content-Security-Policy"] = "default-src 'none'; sandbox";
   }
   return new Response(new Uint8Array(isi), { headers });

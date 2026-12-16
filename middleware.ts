@@ -30,7 +30,7 @@ function bolehLewat(ip: string): boolean {
   return sisa >= 0;
 }
 
-function buatCsp(nonce: string): string {
+function buatCsp(nonce: string, izinkanFrame = false): string {
   const scriptSrc = PRODUKSI
     ? `'self' 'nonce-${nonce}' 'strict-dynamic'`
     : "'self' 'unsafe-eval' 'unsafe-inline'";
@@ -41,20 +41,21 @@ function buatCsp(nonce: string): string {
     "img-src 'self' data: blob:",
     "font-src 'self' data:",
     PRODUKSI ? "connect-src 'self'" : "connect-src 'self' ws: wss:",
+    "frame-src 'self'",
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
-    "frame-ancestors 'none'",
+    izinkanFrame ? "frame-ancestors 'self'" : "frame-ancestors 'none'",
     PRODUKSI ? "upgrade-insecure-requests" : "",
   ]
     .filter(Boolean)
     .join("; ");
 }
 
-function headerAman(respons: NextResponse, csp: string): NextResponse {
+function headerAman(respons: NextResponse, csp: string, izinkanFrame = false): NextResponse {
   respons.headers.set("Content-Security-Policy", csp);
   respons.headers.set("X-Content-Type-Options", "nosniff");
-  respons.headers.set("X-Frame-Options", "DENY");
+  respons.headers.set("X-Frame-Options", izinkanFrame ? "SAMEORIGIN" : "DENY");
   respons.headers.set("Referrer-Policy", "same-origin");
   respons.headers.set("X-Permitted-Cross-Domain-Policies", "none");
   respons.headers.set("X-DNS-Prefetch-Control", "off");
@@ -69,7 +70,11 @@ function headerAman(respons: NextResponse, csp: string): NextResponse {
 
 export function middleware(request: NextRequest) {
   const nonce = crypto.randomUUID().replaceAll("-", "");
-  const csp = buatCsp(nonce);
+  const { pathname } = request.nextUrl;
+  // Hanya berkas PDF yang boleh diiframe oleh halaman same-origin (pratinjau agenda).
+  const izinkanFrame =
+    pathname.startsWith("/api/berkas/") && pathname.toLowerCase().endsWith(".pdf");
+  const csp = buatCsp(nonce, izinkanFrame);
   const ip = ambilIpKlien(request.headers);
 
   if (!bolehLewat(ip)) {
@@ -79,10 +84,10 @@ export function middleware(request: NextRequest) {
         headers: { "Retry-After": "10", "Content-Type": "text/plain; charset=utf-8" },
       }),
       csp,
+      izinkanFrame,
     );
   }
 
-  const { pathname } = request.nextUrl;
   const punyaSesi = request.cookies.has("sekpim_sesi");
   const api = pathname.startsWith("/api/");
 
@@ -93,6 +98,7 @@ export function middleware(request: NextRequest) {
         headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" },
       }),
       csp,
+      izinkanFrame,
     );
   }
 
@@ -101,14 +107,14 @@ export function middleware(request: NextRequest) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
     url.search = pathname === "/" ? "" : `?lanjut=${encodeURIComponent(tujuanRedirectAman(pathname))}`;
-    return headerAman(NextResponse.redirect(url), csp);
+    return headerAman(NextResponse.redirect(url), csp, izinkanFrame);
   }
 
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set("x-nonce", nonce);
   requestHeaders.set("Content-Security-Policy", csp);
   const respons = NextResponse.next({ request: { headers: requestHeaders } });
-  return headerAman(respons, csp);
+  return headerAman(respons, csp, izinkanFrame);
 }
 
 export const config = {

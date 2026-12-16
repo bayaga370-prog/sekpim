@@ -7,13 +7,15 @@ import { db } from "@/lib/db";
 import { klasifikasi, nomorLengkap } from "@/lib/classify";
 import { ekstrakTeksPdf } from "@/lib/extract";
 import { ambilBadanSurat } from "@/lib/template";
-import { bacaBerkas, simpanBerkas } from "@/lib/storage";
+import { bacaBerkas, hapusBerkas, simpanBerkas } from "@/lib/storage";
 import { detokenisasi, teksKeHtml } from "@/lib/template";
 import { AMBANG_KEYAKINAN, KOTA_SURAT, STATUS_MASUK, type Kertas } from "@/lib/config";
 import { ambilUrut, dataSuratDari, kodeInstansi, simpanPdfArsip, sinkronkanCounter } from "@/lib/surat";
 import { buatPdf } from "@/lib/pdf";
 import { bacaFormatJson } from "@/lib/formatSurat";
-import { periksaBanyakPdf, periksaBerkas } from "@/lib/upload";
+import { periksaBanyakAgenda, periksaBanyakPdf, periksaBerkas } from "@/lib/upload";
+import { ekstrakTeksLampiran, tipeLampiranDariEkstensi } from "@/lib/lampiran";
+import { kategoriSah } from "@/lib/kategori";
 import { lupakanSinggahan } from "@/lib/pengaturan";
 import {
   HASH_PALSU,
@@ -584,11 +586,12 @@ export async function tambahAgenda(formData: FormData) {
   const keteranganAcara = teks(formData, "keteranganAcara", "", 1000);
   const tempat = teks(formData, "tempat", "", 200);
   const penanggungJawab = teks(formData, "penanggungJawab", "", 120);
+  const pimpinan = teks(formData, "pimpinan", "", 120) || null;
   if (!keteranganAcara || !tempat || !penanggungJawab) {
     redirect("/agenda?galat=Semua+field+wajib+diisi");
   }
   await db.agendaPimpinan.create({
-    data: { tanggalJam, keteranganAcara, tempat, penanggungJawab },
+    data: { tanggalJam, keteranganAcara, tempat, penanggungJawab, pimpinan },
   });
   segarkanSemua();
   redirect("/agenda?simpan=1");
@@ -598,9 +601,98 @@ export async function hapusAgenda(formData: FormData) {
   await wajibAksi(PERAN_ADMIN);
   const id = angka(formData, "id");
   if (!id) redirect("/agenda?galat=Data+tidak+ditemukan");
+  const lampiran = await db.lampiranAgenda.findMany({
+    where: { agendaId: id },
+    select: { path: true },
+  });
   await db.agendaPimpinan.deleteMany({ where: { id } });
+  await Promise.all(lampiran.map((item) => hapusBerkas(item.path)));
   segarkanSemua();
   redirect("/agenda?hapus=1");
+}
+
+export async function unggahLampiranAgenda(formData: FormData) {
+  await wajibAksi(PERAN_OPERASIONAL);
+  const agendaId = angka(formData, "agendaId");
+  if (!agendaId) redirect("/agenda?galat=Agenda+tidak+ditemukan");
+  const agenda = await db.agendaPimpinan.findUnique({
+    where: { id: agendaId },
+    select: { id: true },
+  });
+  if (!agenda) redirect("/agenda?galat=Agenda+tidak+ditemukan");
+
+  const kategori = teks(formData, "kategori", "", 30);
+  if (!kategoriSah(kategori)) {
+    redirect(`/agenda/${agendaId}?galat=Kategori+lampiran+tidak+valid`);
+  }
+
+  const daftar = await periksaBanyakAgenda(formData.getAll("berkas"));
+  if (daftar.siap.length === 0) {
+    const sebab = daftar.ditolak[0] ?? "Pilih minimal satu berkas";
+    redirect(`/agenda/${agendaId}?galat=${encodeURIComponent(`Tidak ada berkas valid. ${sebab}.`)}`);
+  }
+
+  let tersimpan = 0;
+  for (const berkas of daftar.siap) {
+    const tipe = tipeLampiranDariEkstensi(berkas.ekstensi);
+    const isiTeks = await ekstrakTeksLampiran(berkas.buffer, tipe);
+    const simpanPath = await simpanBerkas(berkas.buffer, berkas.nama, "agenda");
+    try {
+      await db.lampiranAgenda.create({
+        data: {
+          agendaId,
+          namaAsli: berkas.namaAsli,
+          path: simpanPath,
+          tipe,
+          kategori,
+          isiTeks: isiTeks || null,
+          ukuran: berkas.buffer.length,
+        },
+      });
+      tersimpan += 1;
+    } catch (error) {
+      await hapusBerkas(simpanPath);
+      console.error("Gagal menyimpan lampiran agenda", error);
+    }
+  }
+
+  if (tersimpan === 0) {
+    redirect(`/agenda/${agendaId}?galat=${encodeURIComponent("Lampiran gagal disimpan")}`);
+  }
+  segarkanSemua();
+  redirect(`/agenda/${agendaId}?lampiran=${tersimpan}&ditolak=${daftar.ditolak.length}`);
+}
+
+export async function ubahKategoriLampiran(formData: FormData) {
+  await wajibAksi(PERAN_OPERASIONAL);
+  const id = angka(formData, "id");
+  const kategori = teks(formData, "kategori", "", 30);
+  if (!id || !kategoriSah(kategori)) {
+    redirect("/agenda?galat=Data+lampiran+tidak+valid");
+  }
+  const lampiran = await db.lampiranAgenda.findUnique({
+    where: { id },
+    select: { agendaId: true },
+  });
+  if (!lampiran) redirect("/agenda?galat=Lampiran+tidak+ditemukan");
+  await db.lampiranAgenda.update({ where: { id }, data: { kategori } });
+  segarkanSemua();
+  redirect(`/agenda/${lampiran.agendaId}?kategori=1`);
+}
+
+export async function hapusLampiranAgenda(formData: FormData) {
+  await wajibAksi(PERAN_ADMIN);
+  const id = angka(formData, "id");
+  if (!id) redirect("/agenda?galat=Data+tidak+ditemukan");
+  const lampiran = await db.lampiranAgenda.findUnique({
+    where: { id },
+    select: { id: true, agendaId: true, path: true },
+  });
+  if (!lampiran) redirect("/agenda?galat=Lampiran+tidak+ditemukan");
+  await db.lampiranAgenda.deleteMany({ where: { id } });
+  await hapusBerkas(lampiran.path);
+  segarkanSemua();
+  redirect(`/agenda/${lampiran.agendaId}?hapusLampiran=1`);
 }
 
 export async function ubahStatusMasuk(formData: FormData) {

@@ -59,12 +59,13 @@ Dokumen ini memuat checklist hardening, konfigurasi production, dan hasil audit 
 
 ### Keamanan upload berkas
 - [x] Validasi di server, bukan hanya atribut `accept` browser.
-- [x] Tipe ditentukan dari magic bytes: PDF `%PDF-`, PNG 8 byte, JPEG `FF D8 FF`, WEBP `RIFF....WEBP`.
+- [x] Tipe ditentukan dari magic bytes: PDF `%PDF-`, PNG 8 byte, JPEG `FF D8 FF`, WEBP `RIFF....WEBP`, DOCX (ZIP dengan `[Content_Types].xml` dan `word/document.xml`).
 - [x] Ekstensi dan MIME kiriman harus cocok dengan tipe terdeteksi; ekstensi simpan diambil dari tipe terdeteksi.
-- [x] Batas ukuran: PDF 15 MB, gambar 2 MB, maksimal 20 PDF per unggahan, total PDF 50 MB.
-- [x] Nama simpan UUID + ekstensi whitelist; folder dibatasi `arsip`, `aset`, `hasil`; mode direktori `0700`, berkas `0600`.
+- [x] Batas ukuran: PDF/DOCX 15 MB, gambar 2 MB, maksimal 20 PDF per unggahan, total PDF 50 MB; lampiran agenda maksimal 10 berkas dan total 50 MB per unggahan.
+- [x] Nama simpan UUID + ekstensi whitelist; folder dibatasi `arsip`, `aset`, `hasil`, `agenda`; mode direktori `0700`, berkas `0600`.
 - [x] `jalurAman` menolak path traversal, backslash, null byte, segmen ganda, dan ekstensi di luar whitelist.
-- [x] Route `/api/berkas/...` memakai `Content-Disposition: inline; filename="berkas.ext"` tetap, `Cache-Control: private, no-store`, dan CSP sandbox untuk gambar.
+- [x] Route `/api/berkas/...` memakai `Content-Disposition` tetap (`inline` untuk PDF/gambar, `attachment` untuk DOCX), `Cache-Control: private, no-store`, dan CSP sandbox untuk gambar.
+- [x] Pratinjau PDF di agenda hanya mengizinkan iframe same-origin: `X-Frame-Options: SAMEORIGIN` dan `frame-ancestors 'self'` khusus `/api/berkas/...pdf`; halaman lain tetap `DENY`/`frame-ancestors 'none'`.
 - [x] PDF dibatasi 100 halaman untuk ekstraksi teks; OCR dibatasi 5 halaman, 120 detik, output 2 MB.
 - [ ] Production: pindai berkas dengan antivirus (ClamAV/VirusTotal) dan simpan di object storage privat dengan URL bertanda tangan bila skala bertambah.
 - [ ] Jangan pernah menyajikan folder `storage/` langsung dari Nginx.
@@ -95,7 +96,7 @@ Aturan:
 - File `.env` tidak boleh ikut commit; gunakan secret store/manajer rahasia.
 - `ALLOWED_ORIGINS` harus origin persis (skema + host + port bila ada), bukan wildcard.
 - `TRUST_PROXY_HOPS` harus sama dengan jumlah reverse proxy tepercaya di depan aplikasi.
-- Setelah update skema, jalankan `npx prisma db push` (atau migrasi Prisma yang setara) sebelum menyalakan versi baru karena ada kolom `Pengguna.peran`.
+- Setelah update skema, jalankan `npx prisma db push` (atau migrasi Prisma yang setara) sebelum menyalakan versi baru karena ada kolom `Pengguna.peran` dan tabel `LampiranAgenda`.
 
 ### Nginx reverse proxy (contoh)
 ```nginx
