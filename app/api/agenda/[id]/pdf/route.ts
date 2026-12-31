@@ -2,7 +2,7 @@ import { db } from "@/lib/db";
 import { penggunaSekarang } from "@/lib/auth";
 import { idPositif } from "@/lib/security";
 import { ambilPengaturan } from "@/lib/pengaturan";
-import { buatPdfAgendaDetail, kopDariPengaturan } from "@/lib/pdfAgenda";
+import { buatPdfAgendaDetail, kopDariMasterKop, kopDariPengaturan } from "@/lib/pdfAgenda";
 
 export async function GET(_request: Request, konteks: { params: Promise<{ id: string }> }) {
   const pengguna = await penggunaSekarang();
@@ -12,7 +12,7 @@ export async function GET(_request: Request, konteks: { params: Promise<{ id: st
   const idAgenda = idPositif(id);
   if (!idAgenda) return new Response("ID agenda tidak valid", { status: 400 });
 
-  const [agenda, pengaturan] = await Promise.all([
+  const [agenda, kopAktif, pengaturan] = await Promise.all([
     db.agendaPimpinan.findUnique({
       where: { id: idAgenda },
       include: {
@@ -22,12 +22,13 @@ export async function GET(_request: Request, konteks: { params: Promise<{ id: st
         },
       },
     }),
+    db.masterKop.findFirst({ where: { isActive: true }, orderBy: { id: "asc" } }),
     ambilPengaturan(),
   ]);
   if (!agenda) return new Response("Agenda tidak ditemukan", { status: 404 });
 
   const isi = await buatPdfAgendaDetail({
-    kop: kopDariPengaturan(pengaturan),
+    kop: kopAktif ? kopDariMasterKop(kopAktif) : kopDariPengaturan(pengaturan),
     agenda,
     dicetakOleh: pengguna.nama,
     dicetakPada: new Date(),

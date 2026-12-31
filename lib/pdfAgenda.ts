@@ -1,14 +1,17 @@
 import PDFDocument from "pdfkit";
 import { bacaBerkas } from "@/lib/storage";
+import { dimensiGambar } from "@/lib/pdf";
 import { formatJam, formatTanggal, namaBulan } from "@/lib/format";
 import { UKURAN_KERTAS } from "@/lib/config";
 import { labelKategori } from "@/lib/kategori";
 
 export type KopAgenda = {
   instansi: string;
+  subInstansi?: string | null;
   alamat?: string | null;
   kontak?: string | null;
   logoPath?: string | null;
+  gambarPath?: string | null;
 };
 
 export type LampiranAgendaPdf = {
@@ -53,6 +56,23 @@ const TINTA_2 = "#55536b";
 const TINTA_3 = "#74718c";
 const GARIS = "#dddbe8";
 
+export function kopDariMasterKop(kop: {
+  instansi: string;
+  subInstansi?: string | null;
+  alamat?: string | null;
+  kontak?: string | null;
+  gambarPath?: string | null;
+}): KopAgenda {
+  return {
+    instansi: kop.instansi,
+    subInstansi: kop.subInstansi,
+    alamat: kop.alamat,
+    kontak: kop.kontak,
+    gambarPath: kop.gambarPath,
+  };
+}
+
+/** Cadangan bila belum ada kop aktif di menu Kop surat. */
 export function kopDariPengaturan(pengaturan: {
   namaSitus: string;
   alamat?: string | null;
@@ -85,10 +105,25 @@ function buatDokumen(judul: string, subjek: string, penulis: string) {
   return { doc, selesai };
 }
 
-/** Kop dari Pengaturan: logo (bila ada) di kiri, teks instansi di tengah. */
+/** Kop surat aktif: gambar kop penuh bila ada, atau teks dan garis ganda seperti di surat. */
 async function tulisKop(doc: PDFKit.PDFDocument, kop: KopAgenda | null, yAwal: number): Promise<number> {
   const kanan = MARGIN.left + LEBAR;
   let y = yAwal;
+
+  if (kop?.gambarPath) {
+    const gambar = await bacaBerkas(kop.gambarPath);
+    if (gambar) {
+      try {
+        const ukuran = dimensiGambar(gambar);
+        const tinggi = ukuran ? Math.min(150, (ukuran.tinggi / ukuran.lebar) * LEBAR) : LEBAR / 4;
+        doc.image(gambar, MARGIN.left, y, { width: LEBAR, height: tinggi });
+        return y + tinggi + 16;
+      } catch {
+        /* gambar kop tidak terbaca, lanjut ke kop teks */
+      }
+    }
+  }
+
   let kiriTeks = MARGIN.left;
 
   if (kop?.logoPath) {
@@ -109,6 +144,11 @@ async function tulisKop(doc: PDFKit.PDFDocument, kop: KopAgenda | null, yAwal: n
   doc.text(instansi, kiriTeks, y, { width: lebarTeks, align: "center" });
   y = doc.y + 1;
 
+  if (kop?.subInstansi) {
+    doc.font("Helvetica-Bold").fontSize(10.5).fillColor(TINTA);
+    doc.text(kop.subInstansi.toUpperCase(), kiriTeks, y, { width: lebarTeks, align: "center" });
+    y = doc.y + 1;
+  }
   if (kop?.alamat) {
     doc.font("Helvetica").fontSize(8.5).fillColor(TINTA_2);
     doc.text(kop.alamat, kiriTeks, y, { width: lebarTeks, align: "center", lineGap: 1 });
@@ -164,22 +204,23 @@ function formatUkuran(byte: number): string {
 }
 
 const KOLOM = [
-  { label: "No", mm: 8 },
-  { label: "Tanggal", mm: 24 },
-  { label: "Keterangan acara", mm: 53 },
-  { label: "Tempat", mm: 31 },
-  { label: "Pimpinan", mm: 29 },
-  { label: "Lampiran", mm: 34 },
+  { label: "No", mm: 7 },
+  { label: "Tanggal", mm: 22 },
+  { label: "Keterangan acara", mm: 47 },
+  { label: "Tempat", mm: 26 },
+  { label: "Pimpinan", mm: 26 },
+  { label: "Penanggung jawab", mm: 26 },
+  { label: "Lampiran", mm: 25 },
 ];
 
 function gambarHeaderTabel(doc: PDFKit.PDFDocument, y: number): number {
   const tinggi = 18;
   doc.rect(MARGIN.left, y, LEBAR, tinggi).fill("#edecf7");
-  doc.font("Helvetica-Bold").fontSize(7.5).fillColor(TINTA);
+  doc.font("Helvetica-Bold").fontSize(7).fillColor(TINTA);
   let x = MARGIN.left;
   for (const kolom of KOLOM) {
     const lebar = kolom.mm * MM;
-    doc.text(kolom.label, x + 4, y + 5.5, { width: lebar - 8, lineBreak: false });
+    doc.text(kolom.label, x + 4, y + 4.5, { width: lebar - 8 });
     x += lebar;
   }
   doc.strokeColor(GARIS).lineWidth(0.7).moveTo(MARGIN.left, y + tinggi).lineTo(MARGIN.left + LEBAR, y + tinggi).stroke();
@@ -190,6 +231,10 @@ function teksLampiran(a: AgendaPdfItem): string {
   if (a.lampiran.length === 0) return "-";
   const kategori = Array.from(new Set(a.lampiran.map((l) => labelKategori(l.kategori))));
   return `${a.lampiran.length} berkas\n${kategori.join(", ")}`;
+}
+
+function teksPimpinan(a: AgendaPdfItem): string {
+  return a.pimpinan?.trim() || "Belum diisi";
 }
 
 /** Buku Agenda Pimpinan: daftar agenda dengan rel tanggal di kolom kedua. */
@@ -226,8 +271,9 @@ export async function buatPdfAgendaList(data: DataAgendaList): Promise<Buffer> {
     const tinggiIsi = [
       doc.heightOfString(a.keteranganAcara, { width: lebarKolom[2] - 8 }),
       doc.heightOfString(a.tempat, { width: lebarKolom[3] - 8 }),
-      doc.heightOfString(a.pimpinan ?? "-", { width: lebarKolom[4] - 8 }),
-      doc.heightOfString(teksLampiran(a), { width: lebarKolom[5] - 8 }),
+      doc.heightOfString(teksPimpinan(a), { width: lebarKolom[4] - 8 }),
+      doc.heightOfString(a.penanggungJawab, { width: lebarKolom[5] - 8 }),
+      doc.heightOfString(teksLampiran(a), { width: lebarKolom[6] - 8 }),
       34,
     ];
     const tinggiBaris = Math.max(...tinggiIsi) + 9;
@@ -252,7 +298,7 @@ export async function buatPdfAgendaList(data: DataAgendaList): Promise<Buffer> {
     doc.font("Helvetica").fontSize(7.5).fillColor(TINTA_2);
     doc.text(jam, xKolom[1] + 4, y + 25, { width: lebarKolom[1] - 8, lineBreak: false });
 
-    const isiSel = [a.keteranganAcara, a.tempat, a.pimpinan ?? "-", teksLampiran(a)];
+    const isiSel = [a.keteranganAcara, a.tempat, teksPimpinan(a), a.penanggungJawab, teksLampiran(a)];
     isiSel.forEach((teks, i) => {
       const kolom = i + 2;
       doc
@@ -310,7 +356,7 @@ export async function buatPdfAgendaDetail(data: DataAgendaDetail): Promise<Buffe
 
   const fields: Array<[string, string]> = [
     ["Tempat", a.tempat],
-    ["Pimpinan", a.pimpinan ?? "-"],
+    ["Pimpinan", a.pimpinan?.trim() || "Belum diisi"],
     ["Penanggung jawab", a.penanggungJawab],
     ["Keterangan acara", a.keteranganAcara],
   ];

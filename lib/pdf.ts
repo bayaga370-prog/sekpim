@@ -39,7 +39,7 @@ function gambarDari(relatif?: string | null) {
 }
 
 /** pdfkit tidak membuka dimensi gambar lewat API publik, jadi dibaca dari header. */
-function dimensiGambar(data: Buffer): { lebar: number; tinggi: number } | null {
+export function dimensiGambar(data: Buffer): { lebar: number; tinggi: number } | null {
   if (data.length > 24 && data[0] === 0x89 && data[1] === 0x50) {
     return { lebar: data.readUInt32BE(16), tinggi: data.readUInt32BE(20) };
   }

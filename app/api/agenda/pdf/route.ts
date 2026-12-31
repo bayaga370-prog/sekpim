@@ -7,7 +7,7 @@ import {
   whereAgendaPimpinan,
   whereLampiranAgenda,
 } from "@/lib/agendaFilter";
-import { buatPdfAgendaList, kopDariPengaturan } from "@/lib/pdfAgenda";
+import { buatPdfAgendaList, kopDariMasterKop, kopDariPengaturan } from "@/lib/pdfAgenda";
 
 const BATAS_AGENDA = 1000;
 
@@ -16,7 +16,7 @@ export async function GET(request: Request) {
   if (!pengguna) return new Response("Tidak diizinkan", { status: 401 });
 
   const filter = parseFilterDariUrl(new URL(request.url));
-  const [agenda, pengaturan] = await Promise.all([
+  const [agenda, kopAktif, pengaturan] = await Promise.all([
     db.agendaPimpinan.findMany({
       where: whereAgendaPimpinan(filter),
       orderBy: { tanggalJam: "asc" },
@@ -29,6 +29,7 @@ export async function GET(request: Request) {
         },
       },
     }),
+    db.masterKop.findFirst({ where: { isActive: true }, orderBy: { id: "asc" } }),
     ambilPengaturan(),
   ]);
 
@@ -40,7 +41,7 @@ export async function GET(request: Request) {
   }
 
   const isi = await buatPdfAgendaList({
-    kop: kopDariPengaturan(pengaturan),
+    kop: kopAktif ? kopDariMasterKop(kopAktif) : kopDariPengaturan(pengaturan),
     items: agenda,
     filter: ringkasanFilterAgenda(filter),
     dicetakOleh: pengguna.nama,
