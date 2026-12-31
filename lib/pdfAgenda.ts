@@ -142,10 +142,10 @@ function tulisCatatanCetak(doc: PDFKit.PDFDocument, data: { dicetakOleh: string;
 /** Nomor halaman di kaki setiap halaman. */
 function tulisKakiHalaman(doc: PDFKit.PDFDocument, kiri: string): void {
   const { start, count } = doc.bufferedPageRange();
-  const marginBawah = doc.page.margins.bottom;
-  doc.page.margins.bottom = 0;
   for (let i = 0; i < count; i += 1) {
     doc.switchToPage(start + i);
+    // Kaki halaman ditulis di bawah margin; tanpa ini PDFKit menambah halaman baru.
+    doc.page.margins.bottom = 0;
     const y = A4.tinggi - 32;
     doc.font("Helvetica").fontSize(7.5).fillColor(TINTA_3);
     doc.text(kiri, MARGIN.left, y, { width: LEBAR / 2, align: "left", lineBreak: false });
@@ -155,7 +155,6 @@ function tulisKakiHalaman(doc: PDFKit.PDFDocument, kiri: string): void {
       lineBreak: false,
     });
   }
-  doc.page.margins.bottom = marginBawah;
 }
 
 function formatUkuran(byte: number): string {

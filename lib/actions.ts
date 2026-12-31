@@ -1,5 +1,6 @@
 "use server";
 
+import { createHash } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { Prisma } from "@prisma/client";
@@ -30,6 +31,10 @@ import {
   wajibAksi,
 } from "@/lib/auth";
 import { idPositif, tujuanRedirectAman } from "@/lib/security";
+
+function sidikBerkas(buffer: Buffer): string {
+  return createHash("sha256").update(buffer).digest("hex");
+}
 
 function teks(formData: FormData, key: string, fallback = "", maks = 500): string {
   const nilai = formData.get(key);
@@ -342,10 +347,22 @@ export async function unggahArsip(formData: FormData) {
     if (hasil.arah === "SURAT_MASUK") {
       const nomorAsal = (hasil.nomor || "Tanpa nomor").slice(0, 80);
       const pengirim = (hasil.pengirim || "Belum diketahui").slice(0, 120);
-      const duplikatMasuk = await db.arsipSuratMasuk.findFirst({
-        where: { nomorAsal, pengirim, tanggalAsal: hasil.tanggal },
-        select: { id: true },
+      // Bandingkan isi berkas, bukan hanya nomor/tanggal/pengirim: dua surat
+      // berbeda bisa sama-sama "Tanpa nomor" pada tanggal yang sama.
+      const sidikBaru = sidikBerkas(isiBerkas);
+      const kandidat = await db.arsipSuratMasuk.findMany({
+        where: { nomorAsal, pengirim, tanggalAsal: hasil.tanggal, pdfPath: { not: null } },
+        select: { pdfPath: true },
       });
+      let duplikatMasuk = false;
+      for (const kandidatItem of kandidat) {
+        if (!kandidatItem.pdfPath) continue;
+        const isiLama = await bacaBerkas(kandidatItem.pdfPath);
+        if (isiLama && sidikBerkas(isiLama) === sidikBaru) {
+          duplikatMasuk = true;
+          break;
+        }
+      }
       if (duplikatMasuk) {
         dilewati += 1;
         continue;
