@@ -615,9 +615,16 @@ form .btn,
 .input:focus,
 .select:focus,
 .textarea:focus {
-  border-color: var(--seal);
+  border-color: var(--ink-3);
   outline: none;
-  box-shadow: 0 0 0 3px rgba(52, 44, 118, 0.1);
+  box-shadow: 0 0 0 3px rgba(28, 26, 51, 0.12);
+}
+
+.input,
+.select {
+  height: 36px;
+  padding-top: 0;
+  padding-bottom: 0;
 }
 
 .textarea {
@@ -727,7 +734,6 @@ form .btn,
   min-height: 3px;
   background: #dcdaea;
   border-radius: 3px 3px 0 0;
-  transition: height 200ms ease;
 }
 
 .chart-bar[data-current="true"] {
@@ -1534,6 +1540,40 @@ details.disclosure[open] {
   line-height: 1.7;
   white-space: pre-wrap;
   word-break: break-word;
+}
+
+/* ---------- Rel tanggal agenda ---------- */
+
+.table td.rail-cell {
+  border-right: 1px solid var(--line);
+  padding-right: 12px;
+  width: 92px;
+}
+
+.rail-date {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.rail-day {
+  font-size: 22px;
+  font-weight: 500;
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.rail-meta {
+  font-size: 11.5px;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+
+.rail-time {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--ink-2);
 }
 
 /* ---------- Lampiran agenda ---------- */

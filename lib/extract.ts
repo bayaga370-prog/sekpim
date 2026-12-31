@@ -99,7 +99,10 @@ async function teksLapisanPdf(data: Uint8Array): Promise<{ teks: string; halaman
   return { teks, halaman: jumlahHalaman };
 }
 
-export async function ekstrakTeksPdf(data: Uint8Array): Promise<HasilEkstraksi> {
+export async function ekstrakTeksPdf(
+  data: Uint8Array,
+  opsi?: { batasWaktuOcrMs?: number },
+): Promise<HasilEkstraksi> {
   const cadangan = data.slice();
   let teks = "";
   let halaman = 0;
@@ -126,8 +129,13 @@ export async function ekstrakTeksPdf(data: Uint8Array): Promise<HasilEkstraksi> 
     return { teks: bersih, halaman, kemungkinanPindai: false, sumberOcr: false };
   }
 
+  const batasOcr = opsi?.batasWaktuOcrMs ?? Number.POSITIVE_INFINITY;
+  if (batasOcr <= 0) {
+    return { teks: bersih, halaman, kemungkinanPindai: true, sumberOcr: false };
+  }
+
   try {
-    const hasilOcr = await ocrPdf(cadangan);
+    const hasilOcr = await ocrPdf(cadangan, batasOcr);
     if (hasilOcr.replace(/\s/g, "").length >= 20) {
       return { teks: hasilOcr, halaman: halaman || 1, kemungkinanPindai: true, sumberOcr: true };
     }

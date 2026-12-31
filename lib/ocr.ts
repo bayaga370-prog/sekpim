@@ -10,7 +10,8 @@ const BATAS_KELUARAN_BYTE = 2 * 1024 * 1024;
  * OCR dijalankan di proses terpisah (`scripts/ocr-pdf.mjs`) supaya canvas dan
  * model Tesseract tidak masuk ke bundle Next dan tidak memblokir server.
  */
-export async function ocrPdf(data: Uint8Array): Promise<string> {
+export async function ocrPdf(data: Uint8Array, batasWaktuMs = BATAS_WAKTU_MS): Promise<string> {
+  const batas = Math.max(1000, Math.min(Math.floor(batasWaktuMs), BATAS_WAKTU_MS));
   const folder = await mkdtemp(path.join(os.tmpdir(), "sekpim-ocr-"));
   const berkas = path.join(folder, "masukan.pdf");
   await writeFile(berkas, data);
@@ -38,7 +39,7 @@ export async function ocrPdf(data: Uint8Array): Promise<string> {
       const pengatur = setTimeout(() => {
         anak.kill("SIGKILL");
         reject(new Error("OCR melewati batas waktu"));
-      }, BATAS_WAKTU_MS);
+      }, batas);
 
       anak.stdout.on("data", (bagian: Buffer) => {
         ukuranKeluaran += bagian.length;

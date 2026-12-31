@@ -35,10 +35,21 @@ export function formatTanggalPendek(tanggal: Date | string): string {
   return `${String(d.getDate()).padStart(2, "0")} ${BULAN[d.getMonth()].slice(0, 3)} ${d.getFullYear()}`;
 }
 
-/** ISO date untuk input type="date" */
+/** "08:05" dalam zona waktu lokal. */
+export function formatJam(tanggal: Date | string): string {
+  const d = typeof tanggal === "string" ? new Date(tanggal) : tanggal;
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
+
+/** ISO date lokal untuk input type="date" (tanpa geser UTC). */
 export function toDateInput(tanggal: Date | string): string {
   const d = typeof tanggal === "string" ? new Date(tanggal) : tanggal;
-  return d.toISOString().slice(0, 10);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+/** Tanggal lokal hari ini dalam format "YYYY-MM-DD". */
+export function hariIniInput(): string {
+  return toDateInput(new Date());
 }
 
 /** Menerima "2026-12-11" atau "11 Desember 2026" atau "11/12/2026". */

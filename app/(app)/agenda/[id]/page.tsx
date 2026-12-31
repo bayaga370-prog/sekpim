@@ -1,22 +1,17 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Upload } from "lucide-react";
+import { ArrowLeft, FileDown, Upload } from "lucide-react";
 import { db } from "@/lib/db";
 import { PageHeader } from "@/components/PageHeader";
 import { Notice } from "@/components/Notice";
 import { LampiranAgenda, type LampiranAgendaItem } from "@/components/LampiranAgenda";
-import { formatTanggal } from "@/lib/format";
+import { formatJam, formatTanggal } from "@/lib/format";
 import { unggahLampiranAgenda } from "@/lib/actions";
 import { wajibMasuk } from "@/lib/auth";
 import { idPositif, pesanQuery } from "@/lib/security";
 import { KATEGORI_LAMPIRAN } from "@/lib/kategori";
 
 export const dynamic = "force-dynamic";
-
-function formatJam(tanggal: Date): string {
-  const d = new Date(tanggal);
-  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
-}
 
 export default async function DetailAgendaPage({
   params,
@@ -64,10 +59,16 @@ export default async function DetailAgendaPage({
         title={agenda.keteranganAcara}
         sub={`${agenda.tempat}${agenda.pimpinan ? ` · ${agenda.pimpinan}` : ""}`}
         actions={
-          <Link className="btn" href="/agenda">
-            <ArrowLeft size={15} strokeWidth={1.5} aria-hidden />
-            Daftar agenda
-          </Link>
+          <>
+            <Link className="btn btn-primary" href={`/api/agenda/${agenda.id}/pdf`}>
+              <FileDown size={16} strokeWidth={1.5} aria-hidden />
+              Ekspor PDF
+            </Link>
+            <Link className="btn" href="/agenda">
+              <ArrowLeft size={16} strokeWidth={1.5} aria-hidden />
+              Daftar agenda
+            </Link>
+          </>
         }
       />
 

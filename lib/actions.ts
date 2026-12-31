@@ -17,6 +17,7 @@ import { periksaBanyakAgenda, periksaBanyakPdf, periksaBerkas } from "@/lib/uplo
 import { ekstrakTeksLampiran, tipeLampiranDariEkstensi } from "@/lib/lampiran";
 import { kategoriSah } from "@/lib/kategori";
 import { lupakanSinggahan } from "@/lib/pengaturan";
+import { hariIniInput, parseTanggal } from "@/lib/format";
 import {
   HASH_PALSU,
   asalPermintaanSah,
@@ -297,14 +298,22 @@ export async function unggahArsip(formData: FormData) {
   let tinjau = 0;
   let ocr = 0;
   let dilewati = daftar.ditolak.length;
+  // Batasi total waktu satu unggahan agar OCR beruntun tidak menggantung server.
+  const batasWaktuUnggah = 4 * 60 * 1000;
+  const mulaiUnggah = Date.now();
 
   for (const berkas of daftar.siap) {
+    const sisaWaktu = batasWaktuUnggah - (Date.now() - mulaiUnggah);
+    if (sisaWaktu <= 0) {
+      dilewati += 1;
+      continue;
+    }
     const isiBerkas = berkas.buffer;
     let teksPdf = "";
     let pindai = false;
     let sumberOcr = false;
     try {
-      const hasil = await ekstrakTeksPdf(new Uint8Array(isiBerkas));
+      const hasil = await ekstrakTeksPdf(new Uint8Array(isiBerkas), { batasWaktuOcrMs: sisaWaktu });
       teksPdf = hasil.teks;
       pindai = hasil.kemungkinanPindai;
       sumberOcr = hasil.sumberOcr;
@@ -331,15 +340,25 @@ export async function unggahArsip(formData: FormData) {
     const badan = ambilBadanSurat(teksPdf).slice(0, 20000);
 
     if (hasil.arah === "SURAT_MASUK") {
+      const nomorAsal = (hasil.nomor || "Tanpa nomor").slice(0, 80);
+      const pengirim = (hasil.pengirim || "Belum diketahui").slice(0, 120);
+      const duplikatMasuk = await db.arsipSuratMasuk.findFirst({
+        where: { nomorAsal, pengirim, tanggalAsal: hasil.tanggal },
+        select: { id: true },
+      });
+      if (duplikatMasuk) {
+        dilewati += 1;
+        continue;
+      }
       const status = pindai && !sumberOcr ? "PERLU_TINJAU" : hasil.confidence < AMBANG_KEYAKINAN ? "PERLU_TINJAU" : "BELUM_DIBALAS";
       if (status === "PERLU_TINJAU") tinjau += 1;
       const simpanPath = await simpanBerkas(isiBerkas, berkas.nama, "arsip");
       await db.arsipSuratMasuk.create({
         data: {
           jenisSuratId: jenis.id,
-          nomorAsal: (hasil.nomor || "Tanpa nomor").slice(0, 80),
+          nomorAsal,
           tanggalAsal: hasil.tanggal,
-          pengirim: (hasil.pengirim || "Belum diketahui").slice(0, 120),
+          pengirim,
           perihal: (hasil.perihal || "Tanpa perihal").slice(0, 200),
           ringkasanAi: ringkasan,
           pdfPath: simpanPath,
@@ -395,8 +414,8 @@ export async function tinjauSuratMasuk(formData: FormData) {
   await wajibAksi(PERAN_OPERASIONAL);
   const id = angka(formData, "id");
   if (!id) redirect("/inisiasi?galat=Data+tidak+ditemukan");
-  const tanggalInput = teks(formData, "tanggalAsal", "", 20);
-  const tanggalAsal = new Date(tanggalInput || new Date().toISOString().slice(0, 10));
+  const tanggalInput = teks(formData, "tanggalAsal", hariIniInput(), 20);
+  const tanggalAsal = parseTanggal(tanggalInput) ?? new Date(NaN);
   if (Number.isNaN(tanggalAsal.getTime())) redirect("/inisiasi?galat=Tanggal+tidak+valid");
   const jenisId = angka(formData, "jenisSuratId");
   if (jenisId && !(await db.masterJenisSurat.findUnique({ where: { id: jenisId }, select: { id: true } }))) {
@@ -454,9 +473,9 @@ export async function terbitkanSurat(formData: FormData) {
   if (perihal.length > 200) galat.push("perihal terlalu panjang");
   if (badan.length > 20000) galat.push("badan surat terlalu panjang");
 
-  const tanggalInput = teks(formData, "tanggal", new Date().toISOString().slice(0, 10), 10);
-  const tanggal = /^\d{4}-\d{2}-\d{2}$/.test(tanggalInput) ? new Date(tanggalInput) : new Date(NaN);
-  if (Number.isNaN(tanggal.getTime()) || Math.abs(tanggal.getTime() - Date.now()) > 1000 * 60 * 60 * 24 * 366 * 5) {
+  const tanggalInput = teks(formData, "tanggal", hariIniInput(), 10);
+  const tanggal = /^\d{4}-\d{2}-\d{2}$/.test(tanggalInput) ? parseTanggal(tanggalInput) : null;
+  if (!tanggal || Number.isNaN(tanggal.getTime()) || Math.abs(tanggal.getTime() - Date.now()) > 1000 * 60 * 60 * 24 * 366 * 5) {
     galat.push("tanggal tidak valid");
   }
   if (galat.length > 0) {
@@ -472,7 +491,7 @@ export async function terbitkanSurat(formData: FormData) {
     redirect("/surat/baru?galat=Penandatangan+tidak+ditemukan");
   }
   const kertas = (teks(formData, "kertas", "A4", 10) === "F4" ? "F4" : "A4") as Kertas;
-  const amanTanggal = tanggal;
+  const amanTanggal = tanggal!;
   const masukId = angka(formData, "masukId");
   if (masukId && !(await db.arsipSuratMasuk.findUnique({ where: { id: masukId }, select: { id: true } }))) {
     redirect("/surat/baru?galat=Surat+masuk+tidak+ditemukan");
@@ -709,7 +728,7 @@ export async function reEkstrakSemuaArsip() {
   await wajibAksi(PERAN_ADMIN);
   const arsipKeluar = await db.arsipSuratKeluar.findMany({
     where: { pdfPath: { not: null } },
-    select: { id: true, pdfPath: true, jenisSuratId: true, tanggal: true },
+    select: { id: true, pdfPath: true },
     orderBy: [{ tanggal: "desc" }, { id: "desc" }],
   });
   const arsipMasuk = await db.arsipSuratMasuk.findMany({
@@ -721,10 +740,8 @@ export async function reEkstrakSemuaArsip() {
 
   let keluarBerhasil = 0, keluarGagal = 0, masukBerhasil = 0, masukGagal = 0;
 
-  // Latest Keluar per jenis = first in desc order
-  const latestPerJenis = new Map<number, number>();
-  for (const a of arsipKeluar) if (!latestPerJenis.has(a.jenisSuratId)) latestPerJenis.set(a.jenisSuratId, a.id);
-
+  // Re-ekstrak hanya memperbarui isi arsip. Template latestBaseText tidak disentuh
+  // karena teks hasil ekstraksi PDF sudah kehilangan penanda {{variabel}}.
   for (const arsip of arsipKeluar) {
     try {
       if (!arsip.pdfPath) { keluarGagal++; continue; }
@@ -733,10 +750,9 @@ export async function reEkstrakSemuaArsip() {
       const { teks: teksBaru } = await ekstrakTeksPdf(new Uint8Array(buffer));
       const badanBaru = ambilBadanSurat(teksBaru);
       if (!badanBaru.trim()) { keluarGagal++; continue; }
-      const isLatest = latestPerJenis.get(arsip.jenisSuratId) === arsip.id;
-      await db.$transaction(async (tx) => {
-        await tx.arsipSuratKeluar.update({ where: { id: arsip.id }, data: { isiPlain: badanBaru, isiHtml: teksKeHtml(badanBaru) } });
-        if (isLatest) await tx.masterJenisSurat.update({ where: { id: arsip.jenisSuratId }, data: { latestBaseText: badanBaru.slice(0, 8000) } });
+      await db.arsipSuratKeluar.update({
+        where: { id: arsip.id },
+        data: { isiPlain: badanBaru, isiHtml: teksKeHtml(badanBaru) },
       });
       keluarBerhasil++;
     } catch (e) { console.error("Gagal re-ekstrak keluar " + arsip.id, e); keluarGagal++; }
