@@ -23,7 +23,7 @@ export default async function JenisPage({
       orderBy: { namaJenis: "asc" },
       include: { kop: true, ttd: true },
     }),
-    db.masterKop.findMany({ orderBy: { id: "asc" } }),
+    db.masterKop.findMany({ orderBy: [{ isDefault: "desc" }, { id: "asc" }] }),
     db.masterTtd.findMany({ orderBy: { id: "asc" } }),
     db.arsipSuratKeluar.groupBy({ by: ["jenisSuratId"], _count: { jenisSuratId: true } }),
   ]);
@@ -138,6 +138,7 @@ export default async function JenisPage({
                               {kops.map((k) => (
                                 <option key={k.id} value={k.id}>
                                   {k.namaUnit}
+                                  {k.isDefault ? " (Default)" : ""}
                                 </option>
                               ))}
                             </select>

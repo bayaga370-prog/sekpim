@@ -120,7 +120,10 @@ export async function dataSuratDari(
   const kopId = arsip.kopId ?? jenis?.defaultKopId ?? null;
   const kop = kopId
     ? await db.masterKop.findUnique({ where: { id: kopId } })
-    : await db.masterKop.findFirst({ where: { isActive: true }, orderBy: { id: "asc" } });
+    : await db.masterKop.findFirst({
+        where: { isActive: true },
+        orderBy: [{ isDefault: "desc" }, { id: "asc" }],
+      });
 
   const pejabat = arsip.ttdId
     ? await db.masterTtd.findUnique({ where: { id: arsip.ttdId } })

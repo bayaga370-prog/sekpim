@@ -205,12 +205,12 @@ function formatUkuran(byte: number): string {
 
 const KOLOM = [
   { label: "No", mm: 7 },
-  { label: "Tanggal", mm: 22 },
-  { label: "Keterangan acara", mm: 47 },
-  { label: "Tempat", mm: 26 },
-  { label: "Pimpinan", mm: 26 },
-  { label: "Penanggung jawab", mm: 26 },
-  { label: "Lampiran", mm: 25 },
+  { label: "Tanggal", mm: 21 },
+  { label: "Keterangan acara", mm: 42 },
+  { label: "Tempat", mm: 24 },
+  { label: "Pimpinan", mm: 24 },
+  { label: "Penanggung jawab", mm: 25 },
+  { label: "Lampiran", mm: 36 },
 ];
 
 function gambarHeaderTabel(doc: PDFKit.PDFDocument, y: number): number {
@@ -230,7 +230,8 @@ function gambarHeaderTabel(doc: PDFKit.PDFDocument, y: number): number {
 function teksLampiran(a: AgendaPdfItem): string {
   if (a.lampiran.length === 0) return "-";
   const kategori = Array.from(new Set(a.lampiran.map((l) => labelKategori(l.kategori))));
-  return `${a.lampiran.length} berkas\n${kategori.join(", ")}`;
+  const nama = a.lampiran.map((l) => `• ${l.namaAsli}`);
+  return [`${a.lampiran.length} berkas · ${kategori.join(", ")}`, ...nama].join("\n");
 }
 
 function teksPimpinan(a: AgendaPdfItem): string {
@@ -314,6 +315,23 @@ export async function buatPdfAgendaList(data: DataAgendaList): Promise<Buffer> {
     doc.moveTo(MARGIN.left, y + tinggiBaris).lineTo(MARGIN.left + LEBAR, y + tinggiBaris).stroke();
     y += tinggiBaris;
   });
+
+  if (data.items.some((a) => a.lampiran.length > 0)) {
+    if (y + 26 > BATAS_BAWAH) {
+      doc.addPage();
+      y = MARGIN.top;
+    }
+    doc
+      .font("Helvetica")
+      .fontSize(7.5)
+      .fillColor(TINTA_3)
+      .text(
+        "Nama berkas lampiran tercantum di kolom Lampiran. Rincian tipe dan ukuran berkas ada di Lembar Agenda tiap agenda.",
+        MARGIN.left,
+        y + 8,
+        { width: LEBAR, lineGap: 1 },
+      );
+  }
 
   tulisKakiHalaman(doc, "Sekpim · Buku Agenda Pimpinan");
   doc.end();

@@ -22,7 +22,10 @@ export async function GET(_request: Request, konteks: { params: Promise<{ id: st
         },
       },
     }),
-    db.masterKop.findFirst({ where: { isActive: true }, orderBy: { id: "asc" } }),
+    db.masterKop.findFirst({
+      where: { isActive: true },
+      orderBy: [{ isDefault: "desc" }, { id: "asc" }],
+    }),
     ambilPengaturan(),
   ]);
   if (!agenda) return new Response("Agenda tidak ditemukan", { status: 404 });

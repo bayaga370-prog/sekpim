@@ -16,7 +16,7 @@ export type JenisOpsi = {
   ttdId: number | null;
 };
 
-export type KopOpsi = KopTampil & { id: number; namaUnit: string };
+export type KopOpsi = KopTampil & { id: number; namaUnit: string; isDefault: boolean };
 export type TtdOpsi = PejabatTampil & { id: number };
 export type MasukOpsi = {
   id: number;
@@ -278,6 +278,7 @@ export function FormSurat({
                   {kops.map((k) => (
                     <option key={k.id} value={k.id}>
                       {k.namaUnit}
+                      {k.isDefault ? " (Default)" : ""}
                     </option>
                   ))}
                 </select>

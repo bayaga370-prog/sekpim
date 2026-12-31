@@ -29,7 +29,10 @@ export async function GET(request: Request) {
         },
       },
     }),
-    db.masterKop.findFirst({ where: { isActive: true }, orderBy: { id: "asc" } }),
+    db.masterKop.findFirst({
+      where: { isActive: true },
+      orderBy: [{ isDefault: "desc" }, { id: "asc" }],
+    }),
     ambilPengaturan(),
   ]);
 

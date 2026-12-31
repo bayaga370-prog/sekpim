@@ -89,6 +89,7 @@ model MasterKop {
   kontak      String?
   gambarPath  String?
   isActive    Boolean  @default(true)
+  isDefault   Boolean  @default(false)
   createdAt   DateTime @default(now())
 
   jenis MasterJenisSurat[]

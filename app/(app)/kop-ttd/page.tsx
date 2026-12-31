@@ -38,7 +38,8 @@ export default async function KopTtdPage({
             <div>
               <h2 className="panel-title">Kop surat</h2>
               <p className="panel-meta">
-                {kops.length} variasi. Tanpa gambar, kop dicetak dari teks dan garis ganda.
+                {kops.length} variasi. Kop default dipakai PDF agenda dan surat saat beberapa kop aktif. Tanpa
+                gambar, kop dicetak dari teks dan garis ganda.
               </p>
             </div>
             <Stamp size={16} strokeWidth={1.5} aria-hidden />
@@ -65,7 +66,10 @@ export default async function KopTtdPage({
                   <div className="row-between" style={{ marginTop: 10 }}>
                     <div>
                       <div className="list-title">{kop.namaUnit}</div>
-                      <div className="list-meta">{kop.isActive ? "Aktif" : "Nonaktif"}</div>
+                      <div className="row" style={{ gap: 6, alignItems: "center" }}>
+                        {kop.isDefault ? <span className="chip">Default</span> : null}
+                        <div className="list-meta">{kop.isActive ? "Aktif" : "Nonaktif"}</div>
+                      </div>
                     </div>
                   </div>
                   <details className="disclosure">
@@ -110,6 +114,10 @@ export default async function KopTtdPage({
                       </div>
                       <label className="check">
                         <input type="checkbox" name="isActive" defaultChecked={kop.isActive} /> Kop aktif
+                      </label>
+                      <label className="check">
+                        <input type="checkbox" name="isDefault" defaultChecked={kop.isDefault} /> Kop default (dipakai PDF
+                        agenda dan surat)
                       </label>
                       <button className="btn btn-sm btn-primary" type="submit">
                         Simpan kop
@@ -165,6 +173,9 @@ export default async function KopTtdPage({
                   </div>
                   <label className="check">
                     <input type="checkbox" name="isActive" defaultChecked /> Kop aktif
+                  </label>
+                  <label className="check">
+                    <input type="checkbox" name="isDefault" /> Kop default (dipakai PDF agenda dan surat)
                   </label>
                   <button className="btn btn-primary" type="submit">
                     Tambah kop

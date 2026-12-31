@@ -27,7 +27,7 @@ export default async function BuatSuratPage({
 
   const [jenisDb, kopsDb, ttidsDb, masukDb, acuan] = await Promise.all([
     db.masterJenisSurat.findMany({ orderBy: { namaJenis: "asc" } }),
-    db.masterKop.findMany({ orderBy: { id: "asc" } }),
+    db.masterKop.findMany({ orderBy: [{ isDefault: "desc" }, { id: "asc" }] }),
     db.masterTtd.findMany({ orderBy: { id: "asc" } }),
     db.arsipSuratMasuk.findMany({
       where: { status: { in: ["BELUM_DIBALAS", "PERLU_TINJAU"] } },
@@ -60,6 +60,7 @@ export default async function BuatSuratPage({
     alamat: k.alamat,
     kontak: k.kontak,
     gambarPath: k.gambarPath,
+    isDefault: k.isDefault,
   }));
 
   const ttids: TtdOpsi[] = ttidsDb.map((t) => ({

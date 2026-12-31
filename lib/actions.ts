@@ -204,18 +204,30 @@ export async function simpanKop(formData: FormData) {
   }
   const gambarPath = berkas.ok ? await simpanBerkas(berkas.buffer, berkas.nama, "aset") : undefined;
 
+  const mintaDefault = formData.get("isDefault") === "on";
+  // Kop default wajib aktif agar pilihan pengguna tidak diam-diam diabaikan.
+  const isActive = formData.get("isActive") === "on" || mintaDefault;
+  const isDefault = mintaDefault;
   const data = {
     namaUnit,
     instansi,
     subInstansi: teks(formData, "subInstansi", "", 150) || null,
     alamat: teks(formData, "alamat", "", 300) || null,
     kontak: teks(formData, "kontak", "", 200) || null,
-    isActive: formData.get("isActive") === "on",
+    isActive,
+    isDefault,
     ...(gambarPath ? { gambarPath } : {}),
   };
 
-  if (id) await db.masterKop.update({ where: { id }, data });
-  else await db.masterKop.create({ data });
+  await db.$transaction(async (tx) => {
+    if (isDefault) {
+      // Kunci agar dua admin yang menyimpan bersamaan tetap menghasilkan satu default.
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(918273645)::text AS kunci`;
+      await tx.masterKop.updateMany({ data: { isDefault: false } });
+    }
+    if (id) await tx.masterKop.update({ where: { id }, data });
+    else await tx.masterKop.create({ data });
+  });
   segarkanSemua();
   redirect("/kop-ttd?simpan=kop");
 }
@@ -254,7 +266,10 @@ async function pastikanJenis(nama: string, kode: string, teksDasar: string) {
   const namaBersih = nama.slice(0, 80);
   const ada = await db.masterJenisSurat.findUnique({ where: { namaJenis: namaBersih } });
   if (ada) return ada;
-  const kop = await db.masterKop.findFirst({ where: { isActive: true }, orderBy: { id: "asc" } });
+  const kop = await db.masterKop.findFirst({
+    where: { isActive: true },
+    orderBy: [{ isDefault: "desc" }, { id: "asc" }],
+  });
   const ttd = await db.masterTtd.findFirst({ orderBy: { id: "asc" } });
   try {
     return await db.masterJenisSurat.create({

@@ -123,6 +123,7 @@ async function main() {
       alamat: "Jl. Kaliurang Km. 8, Kalasan, Sleman, D.I. Yogyakarta 55571",
       kontak: "Telp. (0274) 4459120  |  sekretariat@alhikmah.sch.id",
       isActive: true,
+      isDefault: true,
     },
   });
 
