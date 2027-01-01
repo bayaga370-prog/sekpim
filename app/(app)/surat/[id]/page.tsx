@@ -12,7 +12,7 @@ import { KOTA_SURAT, STATUS_KELUAR } from "@/lib/config";
 import { paragrafDari } from "@/lib/template";
 import { bacaFormatJson } from "@/lib/formatSurat";
 import { teksLampiran } from "@/lib/kategori";
-import { idPositif } from "@/lib/security";
+import { idPositif, pesanQuery } from "@/lib/security";
 import { wajibMasuk } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
@@ -30,12 +30,14 @@ export default async function DetailSurat({
     lampiran?: string;
     ditolak?: string;
     hapusLampiran?: string;
+    cari?: string;
   }>;
 }) {
   const pengguna = await wajibMasuk();
   const [{ id }, query] = await Promise.all([params, searchParams]);
   const nomorId = idPositif(id);
   if (!nomorId) notFound();
+  const cari = pesanQuery(query.cari, 80).trim();
 
   const arsip = await db.arsipSuratKeluar.findUnique({
     where: { id: nomorId },
@@ -56,7 +58,17 @@ export default async function DetailSurat({
       : Promise.resolve(arsip.jenis.kop),
     db.arsipSuratMasuk.findFirst({ where: { balasanSuratKeluarId: arsip.id } }),
     db.arsipSuratKeluar.findMany({
-      where: { NOT: { id: arsip.id } },
+      where: {
+        NOT: { id: arsip.id },
+        ...(cari
+          ? {
+              OR: [
+                { nomorLengkap: { contains: cari, mode: "insensitive" as const } },
+                { perihal: { contains: cari, mode: "insensitive" as const } },
+              ],
+            }
+          : {}),
+      },
       orderBy: [{ tanggal: "desc" }, { id: "desc" }],
       take: 100,
       select: { id: true, nomorLengkap: true, perihal: true },
@@ -68,7 +80,7 @@ export default async function DetailSurat({
   const lampiranItems: LampiranSuratItem[] = arsip.lampiran
     .map((item) => ({
       id: item.id,
-      namaAsli: item.namaAsli,
+      namaAsli: item.sumber ? `Surat ${item.sumber.nomorLengkap}.pdf` : item.namaAsli,
       tipe: item.tipe,
       sumberNomor: item.sumber?.nomorLengkap ?? null,
       href: item.sumber
@@ -219,6 +231,24 @@ export default async function DetailSurat({
               {lampiranItems.length > 0 ? (
                 <LampiranSurat items={lampiranItems} bolehHapus={pengguna.peran === "ADMIN"} />
               ) : null}
+              <form className="panel-body row" action={`/surat/${arsip.id}`} method="get" style={{ gap: 6, paddingBottom: 0 }}>
+                <input
+                  className="input"
+                  name="cari"
+                  defaultValue={cari}
+                  placeholder="Cari nomor atau perihal surat"
+                  aria-label="Cari surat yang dilampirkan"
+                  style={{ flex: 1 }}
+                />
+                <button className="btn btn-sm" type="submit">
+                  Cari
+                </button>
+                {cari ? (
+                  <Link className="btn btn-sm btn-ghost" href={`/surat/${arsip.id}`}>
+                    Reset
+                  </Link>
+                ) : null}
+              </form>
               <form action={unggahLampiranSurat} className="panel-body stack-sm">
                 <input type="hidden" name="suratId" value={arsip.id} />
                 <div className="dropzone">

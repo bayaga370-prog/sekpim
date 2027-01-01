@@ -10,7 +10,8 @@
     "db:dev": "node scripts/dev-db.mjs",
     "db:push": "prisma db push",
     "db:seed": "node prisma/seed.mjs",
-    "db:studio": "prisma studio"
+    "db:studio": "prisma studio",
+    "test:lampiran": "tsx scripts/uji-lampiran.ts"
   },
   "dependencies": {
     "@napi-rs/canvas": "^1.2.1",
@@ -34,6 +35,7 @@
     "@types/react-dom": "^19.1.0",
     "embedded-postgres": "^19.0.0-beta.20",
     "prisma": "^6.16.2",
+    "tsx": "4.23.15",
     "typescript": "^5.7.2"
   },
   "overrides": {

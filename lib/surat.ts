@@ -160,10 +160,13 @@ export async function dataSuratDari(
 export async function buatPdfLengkap(
   arsip: Parameters<typeof dataSuratDari>[0],
   opsi: { kertas: Kertas; kota: string },
+  dikunjungi: Set<number> = new Set(),
 ): Promise<Buffer | null> {
   const data = await dataSuratDari(arsip, opsi);
   if (!data) return null;
   const dasar = await buatPdf(data);
+  const cabang = new Set(dikunjungi);
+  cabang.add(arsip.id);
 
   const daftar = await db.lampiranSurat.findMany({
     where: { suratId: arsip.id },
@@ -177,13 +180,12 @@ export async function buatPdfLengkap(
       if (buffer) lampiran.push({ nama: item.namaAsli, tipe: item.tipe, buffer });
       continue;
     }
-    if (!item.sumber) continue;
-    // Surat lain dipakai apa adanya: PDF tersimpannya, atau dibuat ulang bila belum ada.
+    if (!item.sumber || cabang.has(item.sumber.id)) continue;
+    // Surat lain dipakai seperti PDF-nya sendiri, termasuk lampirannya.
+    // Bila PDF tersimpan belum ada, rakit surat itu lengkap dengan lampirannya.
+    // Set `cabang` mencegah perakitan berulang bila surat saling melampirkan.
     let buffer = item.sumber.pdfPath ? await bacaBerkas(item.sumber.pdfPath) : null;
-    if (!buffer) {
-      const dataSumber = await dataSuratDari(item.sumber, opsi);
-      if (dataSumber) buffer = await buatPdf(dataSumber);
-    }
+    if (!buffer) buffer = await buatPdfLengkap(item.sumber, opsi, cabang);
     if (buffer) lampiran.push({ nama: item.namaAsli, tipe: "PDF", buffer });
   }
 

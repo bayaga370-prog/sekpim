@@ -636,16 +636,16 @@ async function simpanLampiranSurat(
     }
   }
 
-  const idSumber = Array.from(
+  const idSumberUnik = Array.from(
     new Set(
       formData
         .getAll("lampiranSurat")
         .map((nilai) => idPositif(nilai))
         .filter((nilai): nilai is number => Boolean(nilai)),
     ),
-  )
-    .filter((id) => id !== suratId)
-    .slice(0, 10);
+  ).filter((id) => id !== suratId);
+  const idSumber = idSumberUnik.slice(0, 10);
+  const lebihSumber = Math.max(0, idSumberUnik.length - 10);
   if (idSumber.length > 0) {
     const sumber = await db.arsipSuratKeluar.findMany({
       where: { id: { in: idSumber } },
@@ -664,7 +664,7 @@ async function simpanLampiranSurat(
     }
   }
 
-  return { tersimpan, ditolak: daftar.ditolak.length };
+  return { tersimpan, ditolak: daftar.ditolak.length + lebihSumber };
 }
 
 export async function unggahLampiranSurat(formData: FormData) {

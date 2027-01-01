@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { FileText, RotateCcw } from "lucide-react";
 import { PaperPreview, type KopTampil, type PejabatTampil } from "@/components/PaperPreview";
 import { terbitkanSurat } from "@/lib/actions";
@@ -87,7 +87,57 @@ export function FormSurat({
   const [format, setFormat] = useState<FormatSurat>(FORMAT_DEFAULT);
   const [berkasLampiran, setBerkasLampiran] = useState<File[]>([]);
   const [pilihSurat, setPilihSurat] = useState<number[]>([]);
+  const [cariSurat, setCariSurat] = useState("");
+  const [hasilCari, setHasilCari] = useState<{ id: number; nomor: string; perihal: string }[]>([]);
+  const [infoSurat, setInfoSurat] = useState<Record<number, { nomor: string; perihal: string }>>(() =>
+    Object.fromEntries(suratLama.map((s) => [s.id, { nomor: s.nomor, perihal: s.perihal }])),
+  );
   const jumlahLampiran = berkasLampiran.length + pilihSurat.length;
+
+  useEffect(() => {
+    const q = cariSurat.trim();
+    if (q.length < 2) {
+      setHasilCari([]);
+      return;
+    }
+    let batal = false;
+    const timer = setTimeout(async () => {
+      try {
+        const res = await fetch(`/api/surat/cari?q=${encodeURIComponent(q)}`);
+        if (!res.ok) return;
+        const data = (await res.json()) as { hasil: { id: number; nomor: string; perihal: string }[] };
+        if (batal) return;
+        setHasilCari(data.hasil);
+        setInfoSurat((lama) => ({
+          ...lama,
+          ...Object.fromEntries(data.hasil.map((s) => [s.id, { nomor: s.nomor, perihal: s.perihal }])),
+        }));
+      } catch {
+        // Biarkan pilihan sebelumnya tetap ada saat pencarian gagal.
+      }
+    }, 300);
+    return () => {
+      batal = true;
+      clearTimeout(timer);
+    };
+  }, [cariSurat]);
+
+  const opsiSurat = useMemo(() => {
+    const q = cariSurat.trim().toLowerCase();
+    const peta = new Map<number, { id: number; nomor: string; perihal: string }>();
+    const awal = q
+      ? suratLama.filter(
+          (s) => s.nomor.toLowerCase().includes(q) || s.perihal.toLowerCase().includes(q),
+        )
+      : suratLama;
+    for (const s of awal) peta.set(s.id, s);
+    if (q.length >= 2) for (const s of hasilCari) peta.set(s.id, s);
+    for (const id of pilihSurat) {
+      const info = infoSurat[id];
+      if (!peta.has(id) && info) peta.set(id, { id, ...info });
+    }
+    return Array.from(peta.values());
+  }, [cariSurat, suratLama, hasilCari, pilihSurat, infoSurat]);
 
   const jenisAktif = jenis.find((j) => j.id === jenisId) ?? jenis[0];
   const masukAktif = masuk.find((m) => m.id === masukId);
@@ -293,9 +343,18 @@ export function FormSurat({
 
             {suratLama.length > 0 ? (
               <div className="field">
-                <label className="label" htmlFor="lampiranSurat">
+                <label className="label" htmlFor="cariSurat">
                   Lampirkan surat yang sudah ada (opsional)
                 </label>
+                <input
+                  className="input"
+                  id="cariSurat"
+                  type="search"
+                  value={cariSurat}
+                  onChange={(e) => setCariSurat(e.target.value)}
+                  placeholder="Cari nomor atau perihal surat"
+                  autoComplete="off"
+                />
                 <select
                   className="select"
                   id="lampiranSurat"
@@ -307,15 +366,15 @@ export function FormSurat({
                     setPilihSurat(Array.from(e.target.selectedOptions).map((o) => Number(o.value)))
                   }
                 >
-                  {suratLama.map((s) => (
+                  {opsiSurat.map((s) => (
                     <option key={s.id} value={s.id}>
                       {s.nomor} · {s.perihal}
                     </option>
                   ))}
                 </select>
                 <p className="hint">
-                  Tekan Ctrl (atau Cmd) untuk memilih lebih dari satu. PDF surat terpilih ikut digabung ke
-                  PDF surat ini.
+                  Ketik untuk mencari surat lama. Tekan Ctrl (atau Cmd) untuk memilih lebih dari satu.
+                  PDF surat terpilih ikut digabung ke PDF surat ini.
                 </p>
               </div>
             ) : null}
