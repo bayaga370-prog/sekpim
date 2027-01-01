@@ -140,6 +140,25 @@ model ArsipSuratKeluar {
   jenis MasterJenisSurat @relation(fields: [jenisSuratId], references: [id])
   ttd   MasterTtd?       @relation(fields: [ttdId], references: [id])
   masuk ArsipSuratMasuk[]
+  lampiran LampiranSurat[] @relation("LampiranSurat")
+  dilampirkanPada LampiranSurat[] @relation("LampiranSumber")
+}
+
+model LampiranSurat {
+  id            Int      @id @default(autoincrement())
+  suratId       Int
+  sumberSuratId Int?
+  namaAsli      String
+  path          String?
+  tipe          String
+  ukuran        Int      @default(0)
+  createdAt     DateTime @default(now())
+
+  surat  ArsipSuratKeluar  @relation("LampiranSurat", fields: [suratId], references: [id], onDelete: Cascade)
+  sumber ArsipSuratKeluar? @relation("LampiranSumber", fields: [sumberSuratId], references: [id], onDelete: SetNull)
+
+  @@index([suratId])
+  @@index([sumberSuratId])
 }
 
 model AgendaPimpinan {

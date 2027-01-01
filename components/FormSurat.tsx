@@ -6,6 +6,7 @@ import { PaperPreview, type KopTampil, type PejabatTampil } from "@/components/P
 import { terbitkanSurat } from "@/lib/actions";
 import { ekstrakVariabel, isiVariabel } from "@/lib/template";
 import { FORMAT_DEFAULT, type FormatSurat } from "@/lib/formatSurat";
+import { teksLampiran } from "@/lib/kategori";
 
 export type JenisOpsi = {
   id: number;
@@ -50,6 +51,7 @@ export function FormSurat({
   kops,
   ttids,
   masuk,
+  suratLama,
   nomorPratinjau,
   awal,
 }: {
@@ -57,6 +59,7 @@ export function FormSurat({
   kops: KopOpsi[];
   ttids: TtdOpsi[];
   masuk: MasukOpsi[];
+  suratLama: { id: number; nomor: string; perihal: string }[];
   nomorPratinjau: Record<string, string>;
   awal: {
     jenisId?: number;
@@ -82,6 +85,9 @@ export function FormSurat({
   const [manual, setManual] = useState<string | null>(null);
   const [sunting, setSunting] = useState(false);
   const [format, setFormat] = useState<FormatSurat>(FORMAT_DEFAULT);
+  const [berkasLampiran, setBerkasLampiran] = useState<File[]>([]);
+  const [pilihSurat, setPilihSurat] = useState<number[]>([]);
+  const jumlahLampiran = berkasLampiran.length + pilihSurat.length;
 
   const jenisAktif = jenis.find((j) => j.id === jenisId) ?? jenis[0];
   const masukAktif = masuk.find((m) => m.id === masukId);
@@ -262,6 +268,57 @@ export function FormSurat({
                 required
               />
             </div>
+
+            <div className="field">
+              <label className="label" htmlFor="lampiran">
+                Lampiran (opsional)
+              </label>
+              <input
+                className="input"
+                id="lampiran"
+                name="lampiran"
+                type="file"
+                accept=".pdf,.png,.jpg,.jpeg,.webp,application/pdf,image/png,image/jpeg,image/webp"
+                multiple
+                onChange={(e) => setBerkasLampiran(Array.from(e.target.files ?? []))}
+              />
+              <p className="hint">
+                PDF atau gambar. Maksimal 10 berkas sekali unggah. Lampiran digabung ke PDF surat sesudah
+                halaman surat.
+              </p>
+              {berkasLampiran.length > 0 ? (
+                <p className="hint">Terpilih: {berkasLampiran.map((b) => b.name).join(", ")}</p>
+              ) : null}
+            </div>
+
+            {suratLama.length > 0 ? (
+              <div className="field">
+                <label className="label" htmlFor="lampiranSurat">
+                  Lampirkan surat yang sudah ada (opsional)
+                </label>
+                <select
+                  className="select"
+                  id="lampiranSurat"
+                  name="lampiranSurat"
+                  multiple
+                  size={4}
+                  value={pilihSurat.map(String)}
+                  onChange={(e) =>
+                    setPilihSurat(Array.from(e.target.selectedOptions).map((o) => Number(o.value)))
+                  }
+                >
+                  {suratLama.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.nomor} · {s.perihal}
+                    </option>
+                  ))}
+                </select>
+                <p className="hint">
+                  Tekan Ctrl (atau Cmd) untuk memilih lebih dari satu. PDF surat terpilih ikut digabung ke
+                  PDF surat ini.
+                </p>
+              </div>
+            ) : null}
 
             <div className="stack-sm">
               <div className="field">
@@ -572,6 +629,7 @@ export function FormSurat({
               kota={awal.kota}
               nomor={nomorPratinjau[String(jenisId)] ?? ""}
               tanggal={tanggalDariInput(tanggal)}
+              lampiran={teksLampiran(jumlahLampiran)}
               perihal={perihal}
               tujuan={tujuan.split("\n").map((t) => t.trim()).filter(Boolean)}
               paragraf={paragraf}

@@ -1,7 +1,6 @@
 import { db } from "@/lib/db";
 import { bacaBerkas } from "@/lib/storage";
-import { buatPdf } from "@/lib/pdf";
-import { dataSuratDari } from "@/lib/surat";
+import { buatPdfLengkap } from "@/lib/surat";
 import { KOTA_SURAT, type Kertas } from "@/lib/config";
 import { sesiValid } from "@/lib/auth";
 import { idPositif } from "@/lib/security";
@@ -18,11 +17,11 @@ export async function GET(request: Request, konteks: { params: Promise<{ id: str
 
   const kertas: Kertas = new URL(request.url).searchParams.get("kertas") === "F4" ? "F4" : "A4";
 
-  let isi = arsip.pdfPath ? await bacaBerkas(arsip.pdfPath) : null;
+  // Cache hanya untuk A4; F4 dirakit ulang agar ukuran kertas dan lampiran selalu sesuai.
+  let isi = kertas === "A4" && arsip.pdfPath ? await bacaBerkas(arsip.pdfPath) : null;
   if (!isi) {
-    const data = await dataSuratDari(arsip, { kertas, kota: KOTA_SURAT });
-    if (!data) return new Response("Data surat tidak lengkap", { status: 422 });
-    isi = await buatPdf(data);
+    isi = await buatPdfLengkap(arsip, { kertas, kota: KOTA_SURAT });
+    if (!isi) return new Response("Data surat tidak lengkap", { status: 422 });
   }
 
   const nama = `Surat ${arsip.nomorLengkap.replace(/[^\w.\-]+/g, "-")}.pdf`;

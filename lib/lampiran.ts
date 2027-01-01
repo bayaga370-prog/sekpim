@@ -18,7 +18,7 @@ export function tipeLampiranDariEkstensi(ekstensi: EkstensiBerkas): TipeLampiran
 }
 
 /** Bungkus gambar menjadi PDF satu halaman agar bisa dibaca pipeline PDF/OCR yang sama. */
-async function gambarKePdf(buffer: Buffer): Promise<Buffer> {
+export async function gambarKePdf(buffer: Buffer): Promise<Buffer> {
   const png = await sharp(buffer, { limitInputPixels: MAKS_PIKSEL_GAMBAR, failOn: "error" })
     .rotate()
     .png()

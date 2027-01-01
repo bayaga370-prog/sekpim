@@ -36,6 +36,7 @@ export function PaperPreview({
   kota,
   nomor,
   tanggal,
+  lampiran,
   perihal,
   tujuan,
   paragraf,
@@ -51,6 +52,7 @@ export function PaperPreview({
   kota: string;
   nomor: string;
   tanggal: Date | string;
+  lampiran?: string;
   perihal: string;
   tujuan: string[];
   paragraf: string[];
@@ -298,7 +300,7 @@ export function PaperPreview({
             <tr>
               <td style={{ width: "85px", padding: "2px 0", verticalAlign: "top" }}>Lampiran</td>
               <td style={{ width: "15px", padding: "2px 0", textAlign: "center", verticalAlign: "top" }}>:</td>
-              <td style={{ width: "auto", padding: "2px 0", verticalAlign: "top" }}>-</td>
+              <td style={{ width: "auto", padding: "2px 0", verticalAlign: "top" }}>{lampiran || "-"}</td>
               <td style={{ width: "auto", padding: "2px 0", verticalAlign: "top" }}></td>
             </tr>
             {tampilkanPerihal ? (

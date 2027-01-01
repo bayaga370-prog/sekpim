@@ -240,6 +240,39 @@ export async function periksaBanyakAgenda(
   return { siap, ditolak };
 }
 
+/** Periksa banyak lampiran surat. Hanya PDF dan gambar karena lampiran digabung ke PDF surat. */
+export async function periksaBanyakLampiranSurat(
+  nilai: FormDataEntryValue[],
+): Promise<{ siap: Array<Extract<HasilBerkas, { ok: true }>>; ditolak: string[] }> {
+  const siap: Array<Extract<HasilBerkas, { ok: true }>> = [];
+  const ditolak: string[] = [];
+  const berkas = nilai.filter((item): item is File => item instanceof File && item.size > 0);
+  let totalUkuran = 0;
+
+  if (berkas.length > BATAS_JUMLAH_AGENDA) {
+    ditolak.push(`Maksimal ${BATAS_JUMLAH_AGENDA} berkas per unggahan`);
+  }
+
+  for (const item of berkas.slice(0, BATAS_JUMLAH_AGENDA)) {
+    const hasil = await periksaBerkasAgenda(item);
+    if (!hasil.ok) {
+      ditolak.push(hasil.galat);
+      continue;
+    }
+    if (hasil.jenis === "docx") {
+      ditolak.push("Lampiran surat harus PDF atau gambar");
+      continue;
+    }
+    if (totalUkuran + hasil.buffer.length > BATAS_TOTAL_AGENDA) {
+      ditolak.push("Total ukuran lampiran melebihi 50 MB");
+      continue;
+    }
+    totalUkuran += hasil.buffer.length;
+    siap.push(hasil);
+  }
+  return { siap, ditolak };
+}
+
 export function pesanBerkasDitolak(daftar: string[]): string {
   if (daftar.length === 0) return "";
   const unik = Array.from(new Set(daftar));

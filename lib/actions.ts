@@ -11,10 +11,9 @@ import { ambilBadanSurat } from "@/lib/template";
 import { bacaBerkas, hapusBerkas, simpanBerkas } from "@/lib/storage";
 import { detokenisasi, teksKeHtml } from "@/lib/template";
 import { AMBANG_KEYAKINAN, KOTA_SURAT, STATUS_MASUK, type Kertas } from "@/lib/config";
-import { ambilUrut, dataSuratDari, kodeInstansi, simpanPdfArsip, sinkronkanCounter } from "@/lib/surat";
-import { buatPdf } from "@/lib/pdf";
+import { ambilUrut, kodeInstansi, simpanPdfArsip, sinkronkanCounter } from "@/lib/surat";
 import { bacaFormatJson } from "@/lib/formatSurat";
-import { periksaBanyakAgenda, periksaBanyakPdf, periksaBerkas } from "@/lib/upload";
+import { periksaBanyakAgenda, periksaBanyakLampiranSurat, periksaBanyakPdf, periksaBerkas } from "@/lib/upload";
 import { ekstrakTeksLampiran, tipeLampiranDariEkstensi } from "@/lib/lampiran";
 import { kategoriSah } from "@/lib/kategori";
 import { lupakanSinggahan } from "@/lib/pengaturan";
@@ -571,12 +570,12 @@ export async function terbitkanSurat(formData: FormData) {
 
   const arsip = await db.arsipSuratKeluar.findUniqueOrThrow({ where: { id: arsipId } });
   try {
-    const data = await dataSuratDari(arsip, { kertas, kota: KOTA_SURAT });
-    if (data) {
-      const berkas = await buatPdf(data);
-      const pdfPath = await simpanBerkas(berkas, `surat-${nomor}.pdf`, "hasil");
-      await db.arsipSuratKeluar.update({ where: { id: arsipId }, data: { pdfPath } });
-    }
+    await simpanLampiranSurat(arsipId, formData);
+  } catch (error) {
+    console.error("Lampiran gagal disimpan saat terbit", error);
+  }
+  try {
+    await simpanPdfArsip(arsip, { kertas, kota: KOTA_SURAT });
   } catch (error) {
     console.error("PDF gagal dibuat saat terbit", error);
   }
@@ -595,6 +594,111 @@ export async function terbitkanSurat(formData: FormData) {
 
   segarkanSemua();
   redirect(`/surat/${arsipId}?terbit=1`);
+}
+
+/** Simpan lampiran surat dari unggahan berkas dan dari surat arsip yang dipilih. */
+async function simpanLampiranSurat(
+  suratId: number,
+  formData: FormData,
+): Promise<{ tersimpan: number; ditolak: number }> {
+  const daftar = await periksaBanyakLampiranSurat(formData.getAll("lampiran"));
+  let tersimpan = 0;
+
+  for (const berkas of daftar.siap) {
+    const tipe = tipeLampiranDariEkstensi(berkas.ekstensi);
+    const simpanPath = await simpanBerkas(berkas.buffer, berkas.nama, "surat");
+    try {
+      await db.lampiranSurat.create({
+        data: {
+          suratId,
+          namaAsli: berkas.namaAsli,
+          path: simpanPath,
+          tipe,
+          ukuran: berkas.buffer.length,
+        },
+      });
+      tersimpan += 1;
+    } catch (error) {
+      await hapusBerkas(simpanPath);
+      console.error("Gagal menyimpan lampiran surat", error);
+    }
+  }
+
+  const idSumber = Array.from(
+    new Set(
+      formData
+        .getAll("lampiranSurat")
+        .map((nilai) => idPositif(nilai))
+        .filter((nilai): nilai is number => Boolean(nilai)),
+    ),
+  )
+    .filter((id) => id !== suratId)
+    .slice(0, 10);
+  if (idSumber.length > 0) {
+    const sumber = await db.arsipSuratKeluar.findMany({
+      where: { id: { in: idSumber } },
+      select: { id: true, nomorLengkap: true },
+    });
+    for (const item of sumber) {
+      await db.lampiranSurat.create({
+        data: {
+          suratId,
+          sumberSuratId: item.id,
+          namaAsli: `Surat ${item.nomorLengkap}.pdf`,
+          tipe: "PDF",
+        },
+      });
+      tersimpan += 1;
+    }
+  }
+
+  return { tersimpan, ditolak: daftar.ditolak.length };
+}
+
+export async function unggahLampiranSurat(formData: FormData) {
+  await wajibAksi(PERAN_OPERASIONAL);
+  const suratId = angka(formData, "suratId");
+  if (!suratId) redirect("/arsip?galat=Surat+tidak+ditemukan");
+  const arsip = await db.arsipSuratKeluar.findUnique({ where: { id: suratId } });
+  if (!arsip) redirect("/arsip?galat=Surat+tidak+ditemukan");
+
+  const { tersimpan, ditolak } = await simpanLampiranSurat(suratId, formData);
+  if (tersimpan === 0) {
+    redirect(`/surat/${suratId}?galat=${encodeURIComponent("Tidak ada lampiran valid. Pilih PDF atau gambar.")}`);
+  }
+
+  try {
+    await simpanPdfArsip(arsip, { kertas: "A4", kota: KOTA_SURAT });
+  } catch (error) {
+    console.error("PDF gagal dibuat ulang setelah lampiran", error);
+  }
+  segarkanSemua();
+  redirect(`/surat/${suratId}?lampiran=${tersimpan}&ditolak=${ditolak}`);
+}
+
+export async function hapusLampiranSurat(formData: FormData) {
+  await wajibAksi(PERAN_ADMIN);
+  const id = angka(formData, "id");
+  if (!id) redirect("/arsip?galat=Data+tidak+ditemukan");
+  const lampiran = await db.lampiranSurat.findUnique({
+    where: { id },
+    select: { id: true, suratId: true, path: true },
+  });
+  if (!lampiran) redirect("/arsip?galat=Lampiran+tidak+ditemukan");
+
+  await db.lampiranSurat.deleteMany({ where: { id } });
+  if (lampiran.path) await hapusBerkas(lampiran.path);
+
+  const arsip = await db.arsipSuratKeluar.findUnique({ where: { id: lampiran.suratId } });
+  if (arsip) {
+    try {
+      await simpanPdfArsip(arsip, { kertas: "A4", kota: KOTA_SURAT });
+    } catch (error) {
+      console.error("PDF gagal dibuat ulang setelah hapus lampiran", error);
+    }
+  }
+  segarkanSemua();
+  redirect(`/surat/${lampiran.suratId}?hapusLampiran=1`);
 }
 
 export async function ubahNomorSurat(formData: FormData) {

@@ -1,8 +1,10 @@
 import { db } from "@/lib/db";
 import { nomorLengkap } from "@/lib/classify";
 import { paragrafDari, teksKeHtml } from "@/lib/template";
-import { simpanBerkas } from "@/lib/storage";
+import { bacaBerkas, simpanBerkas } from "@/lib/storage";
 import { buatPdf, type DataSurat } from "@/lib/pdf";
+import { gabungLampiranPdf } from "@/lib/gabungPdf";
+import { teksLampiran } from "@/lib/kategori";
 import { bacaFormatJson, type FormatSurat } from "@/lib/formatSurat";
 import type { Kertas } from "@/lib/config";
 
@@ -129,11 +131,14 @@ export async function dataSuratDari(
     ? await db.masterTtd.findUnique({ where: { id: arsip.ttdId } })
     : (jenis?.ttd ?? null);
 
+  const jumlahLampiran = await db.lampiranSurat.count({ where: { suratId: arsip.id } });
+
   return {
     kertas: opsi.kertas,
     kota: opsi.kota,
     tanggal: arsip.tanggal,
     nomor: arsip.nomorLengkap,
+    lampiran: teksLampiran(jumlahLampiran),
     perihal: arsip.perihal,
     tujuan: arsip.tujuan.split("\n").map((t) => t.trim()).filter(Boolean),
     paragraf: paragrafDari(arsip.isiPlain),
@@ -151,13 +156,46 @@ export async function dataSuratDari(
   };
 }
 
+/** PDF surat lengkap: halaman surat lalu semua lampiran digabung di belakangnya. */
+export async function buatPdfLengkap(
+  arsip: Parameters<typeof dataSuratDari>[0],
+  opsi: { kertas: Kertas; kota: string },
+): Promise<Buffer | null> {
+  const data = await dataSuratDari(arsip, opsi);
+  if (!data) return null;
+  const dasar = await buatPdf(data);
+
+  const daftar = await db.lampiranSurat.findMany({
+    where: { suratId: arsip.id },
+    orderBy: { id: "asc" },
+    include: { sumber: true },
+  });
+  const lampiran: Array<{ nama: string; tipe: string; buffer: Buffer }> = [];
+  for (const item of daftar) {
+    if (item.path) {
+      const buffer = await bacaBerkas(item.path);
+      if (buffer) lampiran.push({ nama: item.namaAsli, tipe: item.tipe, buffer });
+      continue;
+    }
+    if (!item.sumber) continue;
+    // Surat lain dipakai apa adanya: PDF tersimpannya, atau dibuat ulang bila belum ada.
+    let buffer = item.sumber.pdfPath ? await bacaBerkas(item.sumber.pdfPath) : null;
+    if (!buffer) {
+      const dataSumber = await dataSuratDari(item.sumber, opsi);
+      if (dataSumber) buffer = await buatPdf(dataSumber);
+    }
+    if (buffer) lampiran.push({ nama: item.namaAsli, tipe: "PDF", buffer });
+  }
+
+  return gabungLampiranPdf(dasar, lampiran);
+}
+
 export async function simpanPdfArsip(
   arsip: Parameters<typeof dataSuratDari>[0],
   opsi: { kertas: Kertas; kota: string },
 ): Promise<string | null> {
-  const data = await dataSuratDari(arsip, opsi);
-  if (!data) return null;
-  const berkas = await buatPdf(data);
+  const berkas = await buatPdfLengkap(arsip, opsi);
+  if (!berkas) return null;
   const path = await simpanBerkas(berkas, `surat-${arsip.nomorLengkap}.pdf`, "hasil");
   await db.arsipSuratKeluar.update({ where: { id: arsip.id }, data: { pdfPath: path } });
   return path;

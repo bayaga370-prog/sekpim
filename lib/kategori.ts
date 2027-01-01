@@ -26,6 +26,15 @@ export function tipeLampiranSah(nilai: unknown): nilai is TipeLampiran {
   return typeof nilai === "string" && (TIPE_LAMPIRAN as readonly string[]).includes(nilai);
 }
 
+const ANGKA_LAMPIRAN = ["nol", "satu", "dua", "tiga", "empat", "lima", "enam", "tujuh", "delapan", "sembilan", "sepuluh"];
+
+/** Teks baris "Lampiran" di surat, misalnya "2 (dua) berkas". */
+export function teksLampiran(jumlah: number): string | undefined {
+  if (!Number.isFinite(jumlah) || jumlah <= 0) return undefined;
+  const n = Math.floor(jumlah);
+  return n <= 10 ? `${n} (${ANGKA_LAMPIRAN[n]}) berkas` : `${n} berkas`;
+}
+
 /** PDF dan gambar bisa ditampilkan langsung di penampil; DOCX hanya diunduh. */
 export function bisaDipratinjau(tipe: string): boolean {
   return tipe === "PDF" || tipe === "GAMBAR";

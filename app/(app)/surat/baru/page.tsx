@@ -25,7 +25,7 @@ export default async function BuatSuratPage({
   const jenisAwalId = idPositif(params.jenis);
   const masukId = idPositif(params.masuk);
 
-  const [jenisDb, kopsDb, ttidsDb, masukDb, acuan] = await Promise.all([
+  const [jenisDb, kopsDb, ttidsDb, masukDb, acuan, suratLamaDb] = await Promise.all([
     db.masterJenisSurat.findMany({ orderBy: { namaJenis: "asc" } }),
     db.masterKop.findMany({ orderBy: [{ isDefault: "desc" }, { id: "asc" }] }),
     db.masterTtd.findMany({ orderBy: { id: "asc" } }),
@@ -35,6 +35,11 @@ export default async function BuatSuratPage({
       take: 20,
     }),
     acuanId ? db.arsipSuratKeluar.findUnique({ where: { id: acuanId } }) : Promise.resolve(null),
+    db.arsipSuratKeluar.findMany({
+      orderBy: [{ tanggal: "desc" }, { id: "desc" }],
+      take: 100,
+      select: { id: true, nomorLengkap: true, perihal: true },
+    }),
   ]);
 
   const pratinjau = await Promise.all(jenisDb.map((j) => pratinjauNomor(j.id, new Date())));
@@ -82,6 +87,7 @@ export default async function BuatSuratPage({
     ringkasan: m.ringkasanAi,
   }));
 
+  const suratLama = suratLamaDb.map((s) => ({ id: s.id, nomor: s.nomorLengkap, perihal: s.perihal }));
   const jenisMasuk = masukId ? masukDb.find((m) => m.id === masukId)?.jenisSuratId ?? undefined : undefined;
 
   return (
@@ -116,6 +122,7 @@ export default async function BuatSuratPage({
             kops={kops}
             ttids={ttids}
             masuk={masuk}
+            suratLama={suratLama}
             nomorPratinjau={nomorPratinjau}
             awal={{
               jenisId: jenisAwalId ?? acuan?.jenisSuratId ?? jenisMasuk ?? undefined,

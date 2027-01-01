@@ -4,9 +4,9 @@ import { randomUUID } from "node:crypto";
 
 export const AKAR_PENYIMPANAN = path.join(process.cwd(), "storage");
 
-export type FolderPenyimpanan = "arsip" | "aset" | "hasil" | "agenda";
+export type FolderPenyimpanan = "arsip" | "aset" | "hasil" | "agenda" | "surat";
 
-const FOLDER_IZIN = new Set<string>(["arsip", "aset", "hasil", "agenda"]);
+const FOLDER_IZIN = new Set<string>(["arsip", "aset", "hasil", "agenda", "surat"]);
 const EKSTENSI_IZIN = new Set([".pdf", ".docx", ".png", ".jpg", ".jpeg", ".webp"]);
 const POLA_NAMA = /^[A-Za-z0-9][A-Za-z0-9._-]{0,120}$/;
 const UKURAN_MAKS_BACA = 25 * 1024 * 1024;
