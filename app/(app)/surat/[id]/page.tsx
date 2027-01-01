@@ -3,9 +3,10 @@ import { notFound } from "next/navigation";
 import { ArrowLeft, Download, FileText, PenLine, RotateCcw, Upload } from "lucide-react";
 import { db } from "@/lib/db";
 import { PageHeader } from "@/components/PageHeader";
-import { hapusLampiranSurat, ubahNomorSurat, unggahLampiranSurat } from "@/lib/actions";
+import { ubahNomorSurat, unggahLampiranSurat } from "@/lib/actions";
 import { Notice } from "@/components/Notice";
 import { PaperPreview } from "@/components/PaperPreview";
+import { LampiranSurat, type LampiranSuratItem } from "@/components/LampiranSurat";
 import { formatTanggal } from "@/lib/format";
 import { KOTA_SURAT, STATUS_KELUAR } from "@/lib/config";
 import { paragrafDari } from "@/lib/template";
@@ -64,6 +65,19 @@ export default async function DetailSurat({
   const jumlahDitolak = /^\d{1,3}$/.test(query.ditolak ?? "") ? Number(query.ditolak) : 0;
   const pejabat = arsip.ttd ?? arsip.jenis.ttd;
   const kertas: "A4" | "F4" = query.kertas === "F4" ? "F4" : "A4";
+  const lampiranItems: LampiranSuratItem[] = arsip.lampiran
+    .map((item) => ({
+      id: item.id,
+      namaAsli: item.namaAsli,
+      tipe: item.tipe,
+      sumberNomor: item.sumber?.nomorLengkap ?? null,
+      href: item.sumber
+        ? `/api/surat/${item.sumber.id}/pdf`
+        : item.path
+          ? `/api/berkas/${item.path.split("/").map(encodeURIComponent).join("/")}`
+          : "",
+    }))
+    .filter((item) => item.href);
 
   return (
     <>
@@ -90,6 +104,12 @@ export default async function DetailSurat({
           <Notice tone="ok">
             Surat terbit dengan nomor <span className="mono">{arsip.nomorLengkap}</span>. PDF sudah dibuat dan
             acuan jenis {arsip.jenis.namaJenis} kini memakai teks surat ini.
+          </Notice>
+        ) : null}
+        {query.terbit && jumlahDitolak > 0 ? (
+          <Notice tone="seal">
+            {jumlahDitolak} berkas lampiran ditolak karena tidak valid. Hanya PDF atau gambar yang bisa
+            digabung ke PDF surat.
           </Notice>
         ) : null}
         {query.simpan === "nomor" ? <Notice tone="ok">Nomor surat diperbarui.</Notice> : null}
@@ -196,48 +216,8 @@ export default async function DetailSurat({
                 <h2 className="panel-title">Lampiran</h2>
                 <span className="panel-meta">{arsip.lampiran.length} berkas</span>
               </div>
-              {arsip.lampiran.length > 0 ? (
-                <div className="list">
-                  {arsip.lampiran.map((item) => (
-                    <div key={item.id} className="lampiran-item">
-                      <div className="row-between" style={{ alignItems: "flex-start", gap: 14 }}>
-                        <div style={{ minWidth: 0 }}>
-                          <div className="list-title" style={{ overflowWrap: "anywhere" }}>
-                            {item.namaAsli}
-                          </div>
-                          <div className="row" style={{ gap: 6, flexWrap: "wrap", marginTop: 6 }}>
-                            <span className="chip">{item.sumber ? "Surat arsip" : item.tipe}</span>
-                            {item.sumber ? (
-                              <span className="cell-sub">dari {item.sumber.nomorLengkap}</span>
-                            ) : null}
-                          </div>
-                        </div>
-                        <div className="row" style={{ gap: 6, flexWrap: "wrap", justifyContent: "flex-end" }}>
-                          <a
-                            className="btn btn-sm"
-                            href={
-                              item.sumber
-                                ? `/api/surat/${item.sumber.id}/pdf`
-                                : `/api/berkas/${item.path}`
-                            }
-                            target="_blank"
-                            rel="noreferrer"
-                          >
-                            Buka
-                          </a>
-                          {pengguna.peran === "ADMIN" ? (
-                            <form action={hapusLampiranSurat}>
-                              <input type="hidden" name="id" value={item.id} />
-                              <button className="btn btn-sm btn-ghost" type="submit">
-                                Hapus
-                              </button>
-                            </form>
-                          ) : null}
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
+              {lampiranItems.length > 0 ? (
+                <LampiranSurat items={lampiranItems} bolehHapus={pengguna.peran === "ADMIN"} />
               ) : null}
               <form action={unggahLampiranSurat} className="panel-body stack-sm">
                 <input type="hidden" name="suratId" value={arsip.id} />

@@ -569,15 +569,18 @@ export async function terbitkanSurat(formData: FormData) {
   if (!arsipId) redirect("/surat/baru?galat=Nomor+surat+bentrok,+coba+lagi");
 
   const arsip = await db.arsipSuratKeluar.findUniqueOrThrow({ where: { id: arsipId } });
+  let ditolak = 0;
   try {
-    await simpanLampiranSurat(arsipId, formData);
+    ditolak = (await simpanLampiranSurat(arsipId, formData)).ditolak;
   } catch (error) {
     console.error("Lampiran gagal disimpan saat terbit", error);
   }
   try {
-    await simpanPdfArsip(arsip, { kertas, kota: KOTA_SURAT });
+    // Cache hanya untuk A4; F4 selalu dirakit ulang saat diunduh.
+    if (kertas === "A4") await simpanPdfArsip(arsip, { kertas, kota: KOTA_SURAT });
   } catch (error) {
     console.error("PDF gagal dibuat saat terbit", error);
+    await kosongkanCachePdf(arsipId);
   }
 
   await db.masterJenisSurat.update({
@@ -593,7 +596,16 @@ export async function terbitkanSurat(formData: FormData) {
   }
 
   segarkanSemua();
-  redirect(`/surat/${arsipId}?terbit=1`);
+  redirect(`/surat/${arsipId}?terbit=1${ditolak > 0 ? `&ditolak=${ditolak}` : ""}`);
+}
+
+/** Kosongkan cache PDF agar dibuat baru saat diunduh. */
+async function kosongkanCachePdf(suratId: number) {
+  try {
+    await db.arsipSuratKeluar.update({ where: { id: suratId }, data: { pdfPath: null } });
+  } catch (error) {
+    console.error("Gagal mengosongkan cache PDF", error);
+  }
 }
 
 /** Simpan lampiran surat dari unggahan berkas dan dari surat arsip yang dipilih. */
@@ -671,6 +683,7 @@ export async function unggahLampiranSurat(formData: FormData) {
     await simpanPdfArsip(arsip, { kertas: "A4", kota: KOTA_SURAT });
   } catch (error) {
     console.error("PDF gagal dibuat ulang setelah lampiran", error);
+    await kosongkanCachePdf(suratId);
   }
   segarkanSemua();
   redirect(`/surat/${suratId}?lampiran=${tersimpan}&ditolak=${ditolak}`);
@@ -695,6 +708,7 @@ export async function hapusLampiranSurat(formData: FormData) {
       await simpanPdfArsip(arsip, { kertas: "A4", kota: KOTA_SURAT });
     } catch (error) {
       console.error("PDF gagal dibuat ulang setelah hapus lampiran", error);
+      await kosongkanCachePdf(lampiran.suratId);
     }
   }
   segarkanSemua();
